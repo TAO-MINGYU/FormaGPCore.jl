@@ -96,6 +96,14 @@ lightweight GPSR budget: `rnn_gpsr_populations=1`,
 formal search population or iteration settings. `rnn_gpsr_cycles` is retained
 as a compatibility alias for `rnn_gpsr_ncycles_per_iteration`.
 
+## Population profiles and migration
+
+<div align="center">
+  <img src="assets/profile-settings-and-migration.svg" alt="Population profile settings and migration" width="860">
+</div>
+
+Local search settings vary by population profile. Both peer migration and Hall of Fame migration are subject to the recipient feature check.
+
 ## Dimensional workflows
 
 For dimension-aware search, pass seven-component exponent vectors in the order length, mass, time, current, temperature, luminosity, and amount. The policy is selected by `formula_type`:
