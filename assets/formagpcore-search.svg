@@ -1,0 +1,253 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     width="1000" height="264"
+     viewBox="0 0 1000 264"
+     role="img"
+     aria-labelledby="title desc">
+
+  <title id="title">FormaGPCore search process</title>
+  <desc id="desc">Three stages showing candidate expression trees, constrained evolutionary search, and a Pareto frontier.</desc>
+
+  <defs>
+    <marker id="arrow"
+            markerWidth="8" markerHeight="8"
+            refX="6.5" refY="3.5"
+            orient="auto"
+            markerUnits="userSpaceOnUse">
+      <path d="M0 0 L7 3.5 L0 7"
+            class="arrowhead"
+            fill="none"
+            stroke-width="1.5"/>
+    </marker>
+  </defs>
+
+  <style>
+    :root {
+      --ink: #26334A;
+      --cobalt: #3967AD;
+      --violet: #77728F;
+      --light: #A9B2C5;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --ink: #EEF1F7;
+        --cobalt: #A8C3F0;
+        --violet: #B9B4CE;
+        --light: #929CB5;
+      }
+    }
+
+    .primary {
+      fill: none;
+      stroke: var(--cobalt);
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .secondary {
+      fill: none;
+      stroke: var(--violet);
+      stroke-width: 1.7;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .node {
+      fill: none;
+      stroke: var(--cobalt);
+      stroke-width: 1.9;
+    }
+
+    .candidate {
+      fill: none;
+      stroke: var(--violet);
+      stroke-width: 1.8;
+    }
+
+    .frontier {
+      fill: none;
+      stroke: var(--cobalt);
+      stroke-width: 2.4;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+
+    .arrowhead {
+      stroke: var(--violet);
+    }
+
+    .ink {
+      fill: var(--ink);
+    }
+
+    .label {
+      fill: var(--ink);
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 20px;
+      font-weight: 400;
+      text-anchor: middle;
+    }
+
+    .symbol {
+      fill: var(--ink);
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 16px;
+      text-anchor: middle;
+      dominant-baseline: central;
+    }
+
+    .axis-label {
+      fill: var(--violet);
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 13px;
+      font-style: italic;
+    }
+  </style>
+
+  <!-- Stage 1: Candidate trees -->
+  <g id="candidate-trees">
+
+    <!-- Tree branches -->
+    <g class="secondary">
+      <path d="M165 70 L140 92"/>
+      <path d="M165 70 L190 92"/>
+
+      <path d="M140 116 L103 139"/>
+      <path d="M140 116 L145 139"/>
+
+      <path d="M190 116 L185 139"/>
+      <path d="M190 116 L227 139"/>
+    </g>
+
+    <!-- Root -->
+    <circle class="node" cx="165" cy="58" r="12"/>
+    <text class="symbol" x="165" y="58">+</text>
+
+    <!-- Internal operators -->
+    <circle class="node" cx="140" cy="104" r="12"/>
+    <text class="symbol" x="140" y="104">×</text>
+
+    <circle class="node" cx="190" cy="104" r="12"/>
+    <text class="symbol" x="190" y="104">×</text>
+
+    <!-- Leaves -->
+    <g>
+      <circle class="node" cx="103" cy="151" r="11"/>
+      <circle class="node" cx="145" cy="151" r="11"/>
+      <circle class="node" cx="185" cy="151" r="11"/>
+      <circle class="node" cx="227" cy="151" r="11"/>
+
+      <text class="symbol" x="103" y="151">x</text>
+      <text class="symbol" x="145" y="151">x</text>
+      <text class="symbol" x="185" y="151">x</text>
+      <text class="symbol" x="227" y="151">x</text>
+    </g>
+
+    <text class="label" x="165" y="222">Candidate trees</text>
+  </g>
+
+  <!-- Transition 1 -->
+  <path class="secondary"
+        d="M270 112 H365"
+        marker-end="url(#arrow)"/>
+
+  <!-- Stage 2: Constrained evolution -->
+  <g id="constrained-evolution">
+
+    <!-- Incoming path -->
+    <path class="secondary"
+          d="M415 112 H430"/>
+
+    <!-- Fork: upper branch -->
+    <path class="secondary"
+          d="M430 112
+             C453 112 455 78 476 78"
+          marker-end="url(#arrow)"/>
+
+    <!-- Fork: lower branch -->
+    <path class="secondary"
+          d="M430 112
+             C453 112 455 146 476 146"
+          marker-end="url(#arrow)"/>
+
+    <!-- Two hollow evolutionary nodes -->
+    <circle class="node" cx="488" cy="78" r="12"/>
+    <circle class="node" cx="488" cy="146" r="12"/>
+
+    <!-- Upper branch toward merge -->
+    <path class="secondary"
+          d="M500 78
+             C536 78 544 112 580 112"
+          marker-end="url(#arrow)"/>
+
+    <!-- Lower branch toward merge -->
+    <path class="secondary"
+          d="M500 146
+             C536 146 544 112 580 112"
+          marker-end="url(#arrow)"/>
+
+    <!-- Merged outgoing path -->
+    <path class="primary"
+          d="M580 112 H625"
+          marker-end="url(#arrow)"/>
+
+    <text class="label" x="500" y="222">
+      Constrained evolution
+    </text>
+  </g>
+
+  <!-- Transition 2 -->
+  <path class="secondary"
+        d="M650 112 H720"
+        marker-end="url(#arrow)"/>
+
+  <!-- Stage 3: Pareto frontier -->
+  <g id="pareto-frontier">
+
+    <!-- Open objective axes -->
+    <path class="primary"
+          d="M755 160 V49"
+          marker-end="url(#arrow)"/>
+
+    <path class="primary"
+          d="M755 160 H960"
+          marker-end="url(#arrow)"/>
+
+    <!-- Objective labels -->
+    <text class="axis-label" x="738" y="48">f₂</text>
+    <text class="axis-label" x="963" y="180">f₁</text>
+
+    <!-- Non-frontier candidate solutions -->
+    <g class="candidate">
+      <circle cx="812" cy="65" r="5"/>
+      <circle cx="857" cy="88" r="5"/>
+      <circle cx="901" cy="105" r="5"/>
+      <circle cx="940" cy="119" r="5"/>
+    </g>
+
+    <!-- Descending Pareto frontier -->
+    <polyline class="frontier"
+              points="
+                782,73
+                811,103
+                846,124
+                882,137
+                921,143
+              "/>
+
+    <!-- Hollow frontier solutions -->
+    <g class="node">
+      <circle cx="782" cy="73" r="5"/>
+      <circle cx="811" cy="103" r="5"/>
+      <circle cx="846" cy="124" r="5"/>
+      <circle cx="882" cy="137" r="5"/>
+      <circle cx="921" cy="143" r="5"/>
+    </g>
+
+    <text class="label" x="850" y="222">
+      Pareto frontier
+    </text>
+  </g>
+
+</svg>

@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="700" height="190"
+     viewBox="-8 -6 700 190"
+     role="img"
+     aria-labelledby="title desc">
+  <title id="title">FormaGPCore.jl</title>
+  <desc id="desc">The FormaGPCore.jl gradient mark, with an additional diagonal chord, and serif wordmark.</desc>
+
+  <defs>
+    <linearGradient id="markGradient"
+                    gradientUnits="userSpaceOnUse"
+                    x1="0" y1="3" x2="176" y2="175">
+      <stop offset="0%" stop-color="#3967AD"
+            style="stop-color:var(--cobalt,#3967AD)"/>
+      <stop offset="100%" stop-color="#D3E1F1"
+            style="stop-color:var(--pale,#D3E1F1)"/>
+    </linearGradient>
+  </defs>
+
+  <style>
+    :root {
+      --ink: #26334A;
+      --cobalt: #3967AD;
+      --pale: #D3E1F1;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --ink: #EEF1F7;
+        --cobalt: #A8C3F0;
+        --pale: #D2DDF0;
+      }
+    }
+
+    .mark {
+      fill: none;
+      stroke: url(#markGradient);
+      stroke-width: 6;
+      stroke-linecap: butt;
+      stroke-linejoin: miter;
+    }
+
+    .seed {
+      fill: var(--cobalt);
+    }
+
+    .wordmark {
+      fill: var(--ink);
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 54px;
+      font-weight: 400;
+      letter-spacing: -1px;
+    }
+  </style>
+
+  <g class="mark">
+    <!-- Upper-left corner -->
+    <path d="M0 89 V3 H62"/>
+
+    <!-- Open graduate arc -->
+    <path d="
+      M13 73
+      C31 41 57 19 86 14
+      C119 8 149 31 163 65
+      C177 99 164 139 128 165
+    "/>
+
+    <!-- Additional diagonal chord -->
+    <path d="M71 26 L162 124"/>
+
+    <!-- Central seed stem -->
+    <path d="M86 90 V139"/>
+
+    <!-- Lower-right corner -->
+    <path d="M176 124 V175 H91"/>
+  </g>
+
+  <circle class="seed" cx="86" cy="83" r="7.5"/>
+
+  <text class="wordmark" x="210" y="111">FormaGPCore.jl</text>
+</svg>
