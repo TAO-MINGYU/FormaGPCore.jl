@@ -108,15 +108,22 @@ area_options = Options(;
     formula_type=:theoretical,
     binary_operators=[+, *, /, -],
     default_plugins=(),
+    populations=1,
+    population_size=8,
+    tournament_selection_n=3,
+    ncycles_per_iteration=2,
+    save_to_file=false,
 )
 area_hall = equation_search(
     X_length, y_area;
     options=area_options,
-    niterations=20,
+    niterations=1,
     variable_names=["x1"],
     X_dimensions=[[1, 0, 0, 0, 0, 0, 0]],
     y_dimensions=[2, 0, 0, 0, 0, 0, 0],
     parallelism=:serial,
+    verbosity=0,
+    progress=false,
 )
 ```
 
