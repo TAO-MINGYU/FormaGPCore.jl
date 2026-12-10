@@ -22,24 +22,24 @@
 
   <style>
     :root {
-      --ink: #26334A;
-      --cobalt: #3967AD;
-      --violet: #77728F;
-      --light: #A9B2C5;
+      --ink: #371F26;
+      --red: #B82739;
+      --muted: #805361;
+      --light: #BA9299;
     }
 
     @media (prefers-color-scheme: dark) {
       :root {
-        --ink: #EEF1F7;
-        --cobalt: #A8C3F0;
-        --violet: #B9B4CE;
-        --light: #929CB5;
+        --ink: #FFF2F4;
+        --red: #FFA4AD;
+        --muted: #E5AAB5;
+        --light: #A9828C;
       }
     }
 
     .primary {
       fill: none;
-      stroke: var(--cobalt);
+      stroke: var(--red);
       stroke-width: 2;
       stroke-linecap: round;
       stroke-linejoin: round;
@@ -47,7 +47,7 @@
 
     .secondary {
       fill: none;
-      stroke: var(--violet);
+      stroke: var(--muted);
       stroke-width: 1.7;
       stroke-linecap: round;
       stroke-linejoin: round;
@@ -55,26 +55,26 @@
 
     .node {
       fill: none;
-      stroke: var(--cobalt);
+      stroke: var(--red);
       stroke-width: 1.9;
     }
 
     .candidate {
       fill: none;
-      stroke: var(--violet);
+      stroke: var(--muted);
       stroke-width: 1.8;
     }
 
     .frontier {
       fill: none;
-      stroke: var(--cobalt);
+      stroke: var(--red);
       stroke-width: 2.4;
       stroke-linecap: round;
       stroke-linejoin: round;
     }
 
     .arrowhead {
-      stroke: var(--violet);
+      stroke: var(--muted);
     }
 
     .ink {
@@ -98,7 +98,7 @@
     }
 
     .axis-label {
-      fill: var(--violet);
+      fill: var(--muted);
       font-family: Georgia, "Times New Roman", serif;
       font-size: 13px;
       font-style: italic;

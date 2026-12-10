@@ -11,25 +11,25 @@
     <linearGradient id="markGradient"
                     gradientUnits="userSpaceOnUse"
                     x1="0" y1="3" x2="176" y2="175">
-      <stop offset="0%" stop-color="#3967AD"
-            style="stop-color:var(--cobalt,#3967AD)"/>
-      <stop offset="100%" stop-color="#D3E1F1"
-            style="stop-color:var(--pale,#D3E1F1)"/>
+      <stop offset="0%" stop-color="#B82739"
+            style="stop-color:var(--red,#B82739)"/>
+      <stop offset="100%" stop-color="#F2CCD0"
+            style="stop-color:var(--pale,#F2CCD0)"/>
     </linearGradient>
   </defs>
 
   <style>
     :root {
-      --ink: #26334A;
-      --cobalt: #3967AD;
-      --pale: #D3E1F1;
+      --ink: #371F26;
+      --red: #B82739;
+      --pale: #F2CCD0;
     }
 
     @media (prefers-color-scheme: dark) {
       :root {
-        --ink: #EEF1F7;
-        --cobalt: #A8C3F0;
-        --pale: #D2DDF0;
+        --ink: #FFF2F4;
+        --red: #FFA4AD;
+        --pale: #F2C4CC;
       }
     }
 
@@ -42,7 +42,7 @@
     }
 
     .seed {
-      fill: var(--cobalt);
+      fill: var(--red);
     }
 
     .wordmark {
