@@ -1,6 +1,7 @@
 <div align="center">
   <img src="assets/formagpcore-lockup.svg" alt="FormaGPCore.jl" width="472">
   <p><strong>Symbolic regression with native Julia expression trees.</strong></p>
+  <p>FormaGPCore.jl is derived from <a href="https://github.com/astroautomata/SymbolicRegression.jl">SymbolicRegression.jl</a>. We thank its contributors for the work that made this project possible.</p>
   <p>
     <a href="#installation">Install</a> ·
     <a href="#quickstart">Quickstart</a> ·
