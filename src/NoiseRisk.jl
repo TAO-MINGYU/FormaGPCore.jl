@@ -39,10 +39,10 @@ function residual_weights(X, residual)
     return weights ./ sqrt(mean(abs2,weights))
 end
 
-function peak_leverage(tree, X, prediction, weights, options)
+function deletion_risk(tree, X, prediction, residual, weights, options)
     work = copy(tree)
     p,refs = get_scalar_constants(work)
-    isempty(p) && return 0.0
+    isempty(p) && return mean(abs2,residual),0.0,0
     T = eltype(p)
     J = Matrix{Float64}(undef,length(prediction),length(p))
     for j in eachindex(p)
@@ -52,11 +52,11 @@ function peak_leverage(tree, X, prediction, weights, options)
         set_scalar_constants!(work,p,refs)
         shifted,ok = eval_tree_array(work,X,options)
         p[j] = value
-        ok && shifted !== nothing || return 1.0
+        ok && shifted !== nothing || return mean(abs2,residual),1.0,0
         col = view(J,:,j)
         col .= (shifted .- prediction) .* weights
         m = maximum(abs,col)
-        isfinite(m) || return 1.0
+        isfinite(m) || return mean(abs2,residual),1.0,0
         if m > 0
             col ./= m
             col ./= sqrt(sum(abs2,col))
@@ -64,8 +64,10 @@ function peak_leverage(tree, X, prediction, weights, options)
     end
     U,S,_ = svd(J)
     r = count(>(max(1e-4,sqrt(eps(T))) * first(S)),S)
-    r == 0 && return 0.0
-    return maximum(sum(abs2,view(U,:,1:r);dims=2))
+    r == 0 && return mean(abs2,residual),0.0,0
+    h = vec(sum(abs2,view(U,:,1:r);dims=2))
+    press = mean(abs2,residual ./ max.(sqrt(eps()),1 .- h))
+    return press,maximum(h),r
 end
 
 using ..CoreModule: Dataset
@@ -155,8 +157,10 @@ function noise_risk_index(front, X, y, options; refit=false)
                 end
             end
         end
-        influence = peak_leverage(tree,inputs,values,weights,options)
-        scores[i] = log(mse) + 2 * sizes[i] / n + 0.5 * influence * length(rows) / n
+        residual = (target .- values) .* weights
+        press,peak,r = deletion_risk(tree,inputs,values,residual,weights,options)
+        adjustment = log(press) - log(mse) + 0.5 * peak
+        scores[i] = log(mse) + 2 * (sizes[i]-r) / n + adjustment * length(rows) / n
     end
     isfinite(minimum(scores)) || return nothing
     winner = argmin(scores)

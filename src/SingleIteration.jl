@@ -118,6 +118,7 @@ function s_r_cycle(
     surrogate_snapshot=nothing,
     return_surrogate_state::Bool=false,
     trusted_parent_scores::Bool=false,
+    island::Int=0,
     rng::AbstractRNG=default_rng(),
 ) where {T,L,D<:Dataset{T,L},N<:AbstractExpression{T},P<:Population{T,L,N}}
     best_examples_seen = HallOfFame(options, dataset)
@@ -143,7 +144,7 @@ function s_r_cycle(
 
     proposals = _proposal_dataset(dataset,batched_dataset,options)
     variation = ncycles >= 4 ?
-        variation_context(proposals, options, curmaxsize, rng; population=pop) : nothing
+        variation_context(proposals, options, curmaxsize, rng; population=pop, island) : nothing
     if variation !== nothing
         num_evals += min(512, dataset.n) / dataset.n
     end

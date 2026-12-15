@@ -92,7 +92,7 @@ end
 function parameters!(p, t)
     isnothing(t.a) || parameters!(p, t.a)
     isnothing(t.b) || parameters!(p, t.b)
-    t.op in (:scale, :phase) && push!(p, t.value)
+    t.op in (:scale, :phase, :power) && push!(p, t.value)
     return p
 end
 
@@ -120,6 +120,9 @@ function fill_gene!(x, X, t::Gene, p, k, scratch, depth)
         x .+= p[k + t.nparams]
     elseif op === :offset
         x .+= t.value
+    elseif op === :power || op === :fixed_power
+        exponent = op === :power ? p[k+t.nparams] : t.value
+        x .= safe_pow.(x,exponent)
     elseif op === :log
         x .= log.(ifelse.(x .> 0, x, NaN))
     elseif op === :sqrt
@@ -430,7 +433,7 @@ function inherit_gene(t, p, offset)
     t.nparams == 0 && return t
     a = inherit_gene(t.a,p,offset)
     b = isnothing(t.b) ? nothing : inherit_gene(t.b,p,offset+t.a.nparams)
-    value = t.op in (:scale,:phase) ? p[offset+t.nparams] : t.value
+    value = t.op in (:scale,:phase,:power) ? p[offset+t.nparams] : t.value
     return Gene(t.op,a,b,value,t.nparams,t.nodes)
 end
 
@@ -602,6 +605,29 @@ function mix_links!(batch, pool, rng, genes)
     end
 end
 
+function branch_shape(t::Gene)::UInt
+    t.op === :variable && return hash(t.value,hash(t.op))
+    left = branch_shape(t.a)
+    t.b === nothing && return hash(left,hash(t.op))
+    right = branch_shape(t.b)
+    return hash(minmax(left,right),hash(t.op))
+end
+
+function retain_elite!(elite,child)
+    signature = sum(branch_shape,child.genes)
+    i = findfirst(t -> length(t.genes)==length(child.genes) && sum(branch_shape,t.genes)==signature,elite)
+    if i === nothing
+        push!(elite,child)
+    elseif child.loss < elite[i].loss
+        elite[i] = child
+    else
+        return elite
+    end
+    sort!(elite;by=t->t.loss)
+    length(elite)>16 && pop!(elite)
+    return elite
+end
+
 function semantic_tournament!(pool, rng, n; inherited=nothing)
     batch = Offspring[]
     for i in 1:n
@@ -658,8 +684,6 @@ function semantic_tournament!(pool, rng, n; inherited=nothing)
         refined.loss < best.loss && (best=refined)
         best.loss < 1e-26 && break
     end
-    push!(pool.elite,best)
-    sort!(pool.elite;by=c->c.loss)
-    length(pool.elite) > 16 && pop!(pool.elite)
+    retain_elite!(pool.elite,best)
     return best
 end

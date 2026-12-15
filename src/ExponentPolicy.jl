@@ -49,10 +49,10 @@ function build_exponent_policy(mode, bounds, max_denominator, operator_indices)
     ))
     candidates = Rational{Int}[]
     for q in (mode === :fractional ? 2 : 1):qmax
-        first_p, last_p = ceil(Int, lo * q), floor(Int, hi * q)
+        first_p, last_p = floor(Int, lo * q), ceil(Int, hi * q)
         last_p - first_p > 1_000_000 && throw(ArgumentError("Exponent range is too large."))
         for p in first_p:last_p
-            gcd(abs(p), q) == 1 || continue
+            lo <= p / q <= hi && gcd(abs(p), q) == 1 || continue
             push!(candidates, p // q)
             length(candidates) > 100_000 && throw(ArgumentError(
                 "Exponent policy exceeds 100000 candidates; reduce its range or denominator limit.",

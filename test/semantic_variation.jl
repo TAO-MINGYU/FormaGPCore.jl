@@ -190,6 +190,47 @@ end
     end
 end
 
+@testset "Linearized deletion error includes row leverage" begin
+    X = reshape(collect(range(-1,1;length=100)),1,:)
+    x = vec(X)
+    y = 1.7 .* x .+ 0.015 .* cos.(9 .* x)
+    coef = sum(x.*y)/sum(abs2,x)
+    opts = SR.Options(;binary_operators=(+,*),unary_operators=(sin,),
+        formula_type=:empirical,save_to_file=false)
+    data = SR.Dataset(X,y)
+    tree = SR.Node(;op=2,l=SR.Node(;val=coef),r=SR.Node(Float64;feature=1))
+    model = SR.create_expression(tree,opts,data)
+    prediction = x .* coef
+    errors = prediction .- y
+    risk,peak,rank = V.deletion_risk(model,X,prediction,errors,ones(100),opts)
+    held = map(eachindex(x)) do i
+        keep = eachindex(x) .!= i
+        x[i] * sum(x[keep].*y[keep])/sum(abs2,x[keep]) - y[i]
+    end
+    @test rank == 1
+    @test peak ≈ maximum(abs2,x)/sum(abs2,x) rtol=1e-6
+    @test risk ≈ sum(abs2,held)/length(held) rtol=1e-6
+    @test first(V.get_scalar_constants(model)) == [coef]
+end
+
+@testset "Conditional factor alternatives preserve the other branches" begin
+    rng = Xoshiro(734)
+    X = 2 .* rand(rng,249,4) .- 1
+    a,b,c,d = V.terminal.(1:4)
+    s = V.unary(:sin,V.affine(:scale,a,1.35))
+    t = V.binary(:multiply,s,b)
+    y = X[:,2] .* sin.(1.35 .* X[:,1]) .* exp.(0.68 .* X[:,3]) .+ 0.17 .* X[:,4]
+    f = V.fitness_sample(X,y,1:4;degree=0)
+    pool = V.mating_pool(f,1:4,[:exp],V.Gene[],32)
+    child = V.evaluate_child(f,[t,d])
+    original = copy(child.p)
+    best = V.refine_factors(rng,pool,child,1e-6)
+    @test best.loss < child.loss * 0.01
+    @test child.p == original
+    @test sum(g->g.nodes+3,best.genes) <= 32
+    @test V.product_factors!(V.Gene[],V.binary(:multiply,t,c)) == [s,b,c]
+end
+
 @testset "Small projection solves retain pivot order and rank handling" begin
     rng = Xoshiro(601)
     for (m,k) in ((113,1),(185,3),(48,10),(218,14),(7,9))
@@ -521,4 +562,187 @@ end
     @test ctx.branches !== nothing
     @test V.variation_context(sub,settings(true),96,rng) === nothing
 end
+@testset "Correlated branches can recombine into a single product" begin
+    rng = Xoshiro(227)
+    X = 2 .* rand(rng,216,2) .- 1
+    a,b = V.terminal.(1:2)
+    t = V.binary(:multiply,a,V.unary(:exp,V.affine(:scale,b,0.51)))
+    y = X[:,1] ./ (1.82 .+ X[:,2].^2)
+    f = V.fitness_sample(X,y,1:2;degree=0)
+    pool = V.mating_pool(f,1:2,[:inv],V.Gene[],24)
+    child = V.evaluate_child(f,[t,a])
+    merged = V.merge_products(pool,child,V.factor_atoms(rng,pool),1e-6)
+    @test length(merged.genes) == 1
+    @test merged.loss < 1e-18
+    @test child.genes == [t,a]
+end
+
+@testset "A change of basis can dispense with the fitted offset" begin
+    rng = Xoshiro(852)
+    X = 2 .* rand(rng,224,2) .- 1
+    a,b = V.terminal.(1:2)
+    y = 0.91 .* exp.(-0.37 .* X[:,1]) .+ 1.13 .* X[:,2]
+    f = V.fitness_sample(X,y .- sum(y)/length(y),1:2;degree=0)
+    pool = V.mating_pool(f,1:2,[:exp,:sqrt],V.Gene[],30)
+    root = V.unary(:sqrt,V.affine(:phase,a,1.6))
+    child = V.improve_block(f,V.evaluate_child(f,[root,b]),12)
+    best = V.refit_without_intercept(f,child,y,1e-6,pool,rng)
+    @test best.loss < 1e-18
+    @test first(best.genes).op == :exp
+    @test first(child.genes).op == :sqrt
+end
+
+@testset "Shared factors survive coefficient fitting and compact decoding" begin
+    a,b,c = V.terminal.(1:3)
+    f = V.unary(:sin,V.affine(:scale,a,1.7))
+    t = V.binary(:multiply,f,b)
+    v = V.binary(:multiply,c,V.unary(:sin,V.affine(:scale,a,nextfloat(1.7))))
+    terms = [t,v,a]
+    weights = [0.72,nextfloat(0.72),-1.1]
+    V.factor_sum!(terms,weights)
+    @test weights == [0.72,-1.1]
+    @test terms == [V.binary(:multiply,f,V.binary(:add,b,c)),a]
+    @test V.combine_products(f,1.0,b,1.0) === nothing
+    @test V.combine_products(t,2.0,t,-2.0)[2] == 0.0
+    opts = SR.Options(;binary_operators=(+,*,/),unary_operators=(sin,),
+        formula_type=:empirical,save_to_file=false)
+    ops = V.operator_indices(opts)
+    X = 1 .+ rand(Xoshiro(122),3,136)
+    for (p,q) in ((t,v),(t,f),(f,v),(t,t))
+        u,g = V.combine_products(p,-0.87,q,0.51)
+        tree = V.compact_product(u,g,ops,SR.Node,Float64)
+        y,ok = SR.eval_tree_array(tree,X,opts)
+        @test ok
+        @test y ≈ sin.(1.7 .* X[1,:]) .* (-0.87 .* (p === t ? X[2,:] : 1.0) .+
+            0.51 .* (q === t ? X[2,:] : q === v ? X[3,:] : 1.0))
+    end
+    denom = V.unary(:inv,c)
+    ratio = V.compact_product(V.binary(:multiply,denom,a),1.0,ops,SR.Node,Float64)
+    @test ratio.op == ops.inv
+    @test V.get_child(ratio,1).degree == 0
+    @test first(SR.eval_tree_array(ratio,X,opts)) ≈ X[1,:] ./ X[3,:]
+end
+
+@testset "Interaction projection keeps independent main effects" begin
+    X = 2 .* rand(Xoshiro(994),288,3) .- 1
+    x,y,z = eachcol(X)
+    a,b,c = V.terminal.(1:3)
+    target = 1.1 .* sin.(1.3 .* x .- 1.5 .* y .+ 0.7) .+ 0.6 .* exp.(0.49 .* z)
+    f = V.fitness_sample(X,target,1:3;degree=0)
+    pool = V.mating_pool(f,1:3,[:sin,:cos,:exp],V.Gene[],44)
+    profile = V.residual_basis(f,[hcat(x,x,y,z)])
+    @test size(profile.Q,2) == 4
+    @test maximum(abs,profile.Q' * profile.target) < 1e-10
+    @test V.contains_input(V.binary(:add,a,b),b)
+    @test !V.contains_input(V.binary(:add,a,b),c)
+    trials = [V.partial_branches(Xoshiro(i),pool) for i in 1:8]
+    @test any(t -> t !== nothing && t.loss < 1e-14,trials)
+    @test f.calls[] > 8
+    flat = V.fitness_sample(X,x.^2 .+ y,1:3;degree=0)
+    flatpool = V.mating_pool(flat,1:3,[:exp],V.Gene[],40)
+    @test V.partial_branches(Xoshiro(2),flatpool) === nothing
+end
+
+@testset "Projected powers respect policy, precision and parent ownership" begin
+    for T in (Float32,Float64)
+        rng = Xoshiro(31)
+        X = T(0.5) .+ rand(rng,T,2,128)
+        y = T(1.3) .* (X[1,:] .+ T(0.45)) .^ T(-3/2) .+ X[2,:]
+        data = SR.Dataset(X,y)
+        opts = SR.Options(;binary_operators=(+,*,^),exponent_mode=:fractional,
+            exponent_range=(-1.5,-1.5),exponent_max_denominator=2,
+            formula_type=:empirical, optimizer_algorithm="LeastSquaresBFGS", deterministic=true,
+            maxsize=32,save_to_file=false,input_stream=devnull)
+        SR.update_baseline_loss!(data,opts)
+        ctx = V.variation_context(data,opts,32,rng)
+        @test ctx !== nothing
+        x = V.terminal(1)
+        unlocked = V.affine(:power,V.affine(:phase,x,0.45),-1.48)
+        locked = V.lock_powers(unlocked,T[-1.5])
+        @test locked.value == -1.5 && locked.nparams == 1
+        @test unlocked.nparams == 2
+        gene = V.decode_subtree(locked,ctx.ops,SR.Node,T)
+        @test SR.CoreModule.ExponentPolicyModule.check_exponents(gene,opts)
+        parent = SR.PopMember(data,SR.create_expression(gene,opts,data),opts;deterministic=true)
+        original = copy(parent.tree)
+        child, work = V.semantic_variation!(ctx,parent,data,opts,rng)
+        @test work > 0
+        @test child !== nothing
+        @test SR.CoreModule.ExponentPolicyModule.check_exponents(child,opts)
+        @test isequal(parent.tree,original)
+        yhat, valid = SR.eval_tree_array(child,X,opts)
+        @test valid
+        @test maximum(abs,yhat-y) < 1e-4
+    end
+end
+
+@testset "Integer exponents on signed inputs remain fixed during joint refinement" begin
+    x = collect(range(-1.2,1.2;length=96))
+    X = hcat(x)
+    y = x.^5 .+ 0.45 .* cos.(x)
+    f = V.fitness_sample(X,y,[1];degree=0)
+    pool = V.mating_pool(f,[1],[:sin,:cos],[V.terminal(1)],36)
+    values = collect(2.0:6.0)
+    fitted = V.power_trial(Xoshiro(732),pool,values)
+    @test fitted !== nothing
+    @test fitted.loss < 1e-18
+    terms = V.signed_powers!(V.Gene[],V.terminal(1),values)
+    @test length(terms) == 5
+    @test all(t -> t.op === :fixed_power && t.nparams == 1,terms)
+    @test all(t -> V.lock_powers(t,values) === t,terms)
+    @test isempty(V.signed_powers!(V.Gene[],V.terminal(1),[0.5,1.5]))
+end
+
+@testset "Mating pool retains different shapes and improves coefficients in place" begin
+    x,y = V.terminal(1),V.terminal(2)
+    a = V.binary(:multiply,V.unary(:sin,V.affine(:scale,x,1.0)),y)
+    b = V.binary(:multiply,y,V.unary(:sin,V.affine(:scale,x,2.0)))
+    c = V.binary(:multiply,y,V.unary(:cos,V.affine(:scale,x,1.0)))
+    @test V.branch_shape(a) == V.branch_shape(b) != V.branch_shape(c)
+    elite = V.Offspring[]
+    for (t,loss) in ((a,0.3),(c,0.4),(b,0.1),(a,0.2))
+        V.retain_elite!(elite,V.Offspring([t],[t === b ? 2.0 : 1.0],loss))
+    end
+    @test [child.loss for child in elite] == [0.1,0.4]
+    @test first(elite).p == [2.0]
+    for i in 1:30
+        V.retain_elite!(elite,V.Offspring([V.terminal(i)],Float64[],1.0/i))
+    end
+    @test length(elite) == 16
+    @test issorted(elite;by=t->t.loss)
+end
+
+@testset "Population crossover explores complementary variable groups" begin
+    rng = Xoshiro(987)
+    X = 2rand(rng,4,240) .- 1
+    y = 1.3 .* sin.(7.8 .* X[1,:] .- 0.86 .* X[3,:] .+ 0.12) .+
+        cos.(5.4 .* (X[2,:] .+ 0.04) .* X[4,:]) .+ 0.11 .* X[1,:]
+    data = SR.Dataset(X,y)
+    opts = SR.Options(;binary_operators=(+,*,/),unary_operators=(sin,cos,exp,sqrt,log),
+        maxsize=60,optimizer_algorithm="LeastSquaresBFGS",formula_type=:empirical,
+        deterministic=true,save_to_file=false,input_stream=devnull)
+    SR.update_baseline_loss!(data,opts)
+    source = SR.Node(;op=1,l=SR.Node(Float64;feature=1))
+    parent = SR.PopMember(data,SR.create_expression(source,opts,data),opts;deterministic=true)
+    original = copy(parent.tree)
+    population = (;members=[parent,copy(parent)])
+    best = Inf
+    roles = Int[]
+    for island in 1:11
+        ctx = V.variation_context(data,opts,60,rng;island,population)
+        push!(roles,ctx.arity)
+        @test length(V.diverse_donors(population,ctx.ops,ctx.coordinates)) == 1
+        ctx.arity == 0 && continue
+        child,work = V.diverse_crossover(ctx,data,opts,rng)
+        @test work > 0
+        child === nothing && continue
+        pred,valid = SR.eval_tree_array(child,X,opts)
+        valid && (best=min(best,maximum(abs,pred-y)))
+    end
+    @test Set(roles) == Set((0,2,3,4))
+    @test count(iszero,roles) > length(roles) ÷ 2
+    @test best < 1e-5
+    @test isequal(parent.tree,original)
+end
+
 end

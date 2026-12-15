@@ -20,6 +20,23 @@ function options_for(mode; kws...)
     )
 end
 
+@testset "Closed exponent intervals at rounded endpoints" begin
+    for r in (15//11, -15//11, 29//14, -29//14)
+        x = Float64(r)
+        policy = EP.build_exponent_policy(:fractional, (x, x), denominator(r), [3])
+        @test policy.candidates == [r]
+        for T in (Float32, Float64)
+            @test EP.exponent_fraction(T(r), policy) == r
+            @test isnothing(EP.exponent_fraction(nextfloat(T(r)), policy))
+        end
+        for y in (prevfloat(x), nextfloat(x))
+            @test_throws ArgumentError EP.build_exponent_policy(
+                :rational, (y, y), denominator(r), [3]
+            )
+        end
+    end
+end
+
 @testset "Exponent restrictions in templates, shared constants, and profiles" begin
     options = options_for(:rational; optimizer_nrestarts=0)
     x = collect(range(0.25, 2.0; length=24))

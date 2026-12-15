@@ -2141,6 +2141,7 @@ end
         surrogate_snapshot=surrogate_snapshot,
         return_surrogate_state=true,
         trusted_parent_scores=true,
+        island=pop+iteration,
         rng=_search_rng(options, out, pop, iteration, 1),
     )
     num_evals += evals_from_cycle

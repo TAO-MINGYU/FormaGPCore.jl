@@ -242,11 +242,12 @@ function conditional_sample(f, genes; tangent=false)
     return FitnessSample(f.X,f.y,f.basis,f.design,Q,r,f.calls,f.row_scale)
 end
 
-function projected_gains(f, D, sub)
+projected_gains(f,D,sub) = projected_gains(D,sub;skip=size(f.Q,2))
+
+function projected_gains(D,sub;skip=0)
     norms = vec(sum(abs2,D;dims=1))
-    m = size(f.Q,2)
-    if size(sub.Q,2) > m
-        Q = view(sub.Q,:,m+1:size(sub.Q,2))
+    if size(sub.Q,2) > skip
+        Q = view(sub.Q,:,skip+1:size(sub.Q,2))
         norms .-= vec(sum(abs2,Q' * D;dims=1))
     end
     gain = D' * sub.target
@@ -456,15 +457,117 @@ function paired_start(f, candidates, maxsize, price)
     return best
 end
 
-function refit_without_intercept(f, child, target, variance)
+function refit_without_intercept(f, child, target, variance, pool=nothing, rng=nothing)
     y = f.row_scale === nothing ? target : target .* f.row_scale
     empty = zeros(length(y),0)
     sub = FitnessSample(f.X,y,Gene[],empty,empty,y,f.calls,f.row_scale)
     trial = evaluate_child(sub,inherit_child(child))
     trial === nothing && return child
     fitted = improve_block(sub,trial,12)
-    fitted.loss <= child.loss + log(length(y))*variance/length(y) || return child
-    return fitted
+    limit = child.loss + log(length(y))*variance/length(y)
+    if fitted.loss > limit && pool !== nothing
+        atoms = factor_atoms(rng,pool)
+        uncentered = (;sample=sub,maxsize=pool.maxsize)
+        for i in eachindex(child.genes)
+            candidate = replace_product(uncentered,trial,[i],atoms,variance)
+            if candidate.loss < fitted.loss
+                fitted = candidate
+                fitted.loss <= limit && break
+            end
+        end
+    end
+    return fitted.loss <= limit ? fitted : child
+end
+
+function product_factors!(out,t)
+    if t.op === :multiply
+        product_factors!(out,t.a)
+        product_factors!(out,t.b)
+    else
+        push!(out,t)
+    end
+    return out
+end
+
+function factor_neighbors(term,atoms,room)
+    factors = product_factors!(Gene[],term)
+    terms = Gene[term]
+    function extend(a)
+        for b in atoms
+            a.nodes+b.nodes+4 <= room || continue
+            push!(terms,binary(:multiply,a,b))
+        end
+    end
+    extend(term)
+    if length(factors) > 1
+        for i in eachindex(factors)
+            other = [factors[j] for j in eachindex(factors) if j != i]
+            t = reduce((x,y)->binary(:multiply,x,y),other)
+            push!(terms,t)
+            extend(t)
+        end
+    else
+        append!(terms,atoms)
+    end
+    return terms
+end
+
+function factor_atoms(rng,pool)
+    atoms = copy(pool.leaves)
+    for x in pool.leaves
+        square = binary(:multiply,x,x)
+        push!(atoms,square)
+        for op in pool.ops, argument in (x,square)
+            if op === :exp
+                for sign in (-1.0,1.0)
+                    push!(atoms,unary(op,affine(:scale,argument,sign)))
+                end
+            else
+                push!(atoms,branch_atom(rng,pool,op,argument))
+            end
+        end
+    end
+    return atoms
+end
+
+function replace_product(pool,best,sites,atoms,price)
+    f = pool.sample
+    genes = inherit_child(best)
+    removed = genes[sites]
+    deleteat!(genes,sites)
+    room = pool.maxsize - sum(t -> t.nodes+3,genes;init=0)
+    neighbors = unique!(reduce(vcat,(factor_neighbors(t,atoms,room) for t in removed)))
+    D = branch_design(f,neighbors)
+    replacement = sparse_exchange(f,genes,neighbors,D,room,price)
+    replacement === nothing && return best
+    insert!(genes,first(sites),replacement)
+    trial = evaluate_child(f,genes)
+    trial === nothing && return best
+    fitted = improve_block(f,trial,12)
+    risk(c) = c.loss + (price/length(f.y)) * sum(branch_cost,c.genes)
+    return risk(fitted) < risk(best) ? fitted : best
+end
+
+function merge_products(pool,best,atoms,price)
+    length(best.genes) < 2 && return best
+    D = branch_design(pool.sample,inherit_child(best))
+    G = D' * D
+    for i in axes(G,2), j in 1:i-1
+        if G[j,i]^2 > 0.25 * G[j,j] * G[i,i]
+            merged = replace_product(pool,best,[j,i],atoms,price)
+            merged === best || return merged
+        end
+    end
+    return best
+end
+
+function refine_factors(rng,pool,child,price)
+    atoms = factor_atoms(rng,pool)
+    best = merge_products(pool,child,atoms,price)
+    for i in randperm(rng,length(best.genes))
+        best = replace_product(pool,best,[i],atoms,price)
+    end
+    return best
 end
 
 function sparse_branches(rng, pool, donors, variance)
@@ -512,6 +615,9 @@ function sparse_branches(rng, pool, donors, variance)
         end
         improved || break
     end
+    if best !== nothing && best.loss > 1e-26 && length(pool.leaves) > 1
+        best = refine_factors(rng,pool,best,price)
+    end
     return best
 end
 
@@ -535,21 +641,24 @@ function branch_crossover(ctx, parent, dataset, options, rng)
     revisit = isfinite(archive.loss) && rand(rng) < 0.75
     draw = rand(rng)
     sparse = n >= 64 && archive.visits == 5 && 1e-10 < archive.loss < 0.0625
-    degree = if sparse || draw < 0.15
+    partial = archive.visits == 9
+    degree = if partial || sparse || draw < 0.15
         0
     elseif draw < 0.45 || (length(ids)+1)*(length(ids)+2) > n
         1
     else
         2
     end
-    row_scale = (sparse || revisit) ? archive.row_scale : nothing
+    row_scale = !partial && (sparse || revisit) ? archive.row_scale : nothing
     f = fitness_sample(ctx.X,y,ids;degree,row_scale)
     f === nothing && return nothing,0.0
     donors = copy(archive.genes)
     revisit || branch_donors!(donors,get_tree(parent.tree),ctx.ops,ctx.coordinates)
     pool = mating_pool(f,ids,ctx.pool.ops,terminal.(ids),ctx.pool.maxsize)
     residual_loss = mean(abs2,f.target)
-    child = if sparse
+    child = if partial
+        partial_branches(rng,pool)
+    elseif sparse
         sparse_branches(rng,pool,donors,archive.loss)
     elseif degree > 0 && residual_loss <= max(1e-26,eps(eltype(dataset.X))^2)
         Offspring(Gene[],Float64[],residual_loss)
@@ -561,7 +670,7 @@ function branch_crossover(ctx, parent, dataset, options, rng)
         child = refine_origins(f,child,ctx.coordinates.origin)
     end
     if sparse && child !== nothing && draw < 0.5
-        child = refit_without_intercept(f,child,ctx.target ./ ctx.scale,archive.loss)
+        child = refit_without_intercept(f,child,ctx.target ./ ctx.scale,archive.loss,pool,rng)
     end
     if child !== nothing && row_scale === nothing && child.loss < archive.loss
         archive.genes = inherit_child(child)

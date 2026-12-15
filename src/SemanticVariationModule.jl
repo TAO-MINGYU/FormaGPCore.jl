@@ -3,28 +3,33 @@ using DynamicExpressions: Expression, Node, constructorof, get_child, get_tree
 using Random: randperm
 using Optim: BFGS
 using LossFunctions: L2DistLoss
-using ..CoreModule: create_expression, dimension_policy, safe_log, safe_sqrt, get_indices
+using ..CoreModule: create_expression, dimension_policy, safe_log, safe_sqrt, safe_pow, get_indices
 using ..CoreModule.OptionsModule: LeastSquaresBFGSOptimizer
-using ..CoreModule.ExponentPolicyModule: exponent_policy
+using ..CoreModule.ExponentPolicyModule: exponent_policy, candidate_values
 using ..PopMemberModule: PopMember
 
 include("SemanticVariation.jl")
 include("NoiseRisk.jl")
 include("InteractionScreening.jl")
 include("BranchCrossover.jl")
+include("CompactProducts.jl")
+include("PartialProjection.jl")
+include("PowerCrossover.jl")
+include("DiverseCrossover.jl")
 
 function operator_indices(options)
     bin, una = options.operators.binops, options.operators.unaops
     return (; add=findfirst(==(+),bin), multiply=findfirst(==(*),bin),
+        power=findfirst(f -> f === (^) || f === safe_pow,bin),
         inv=findfirst(==(/),bin), sin=findfirst(==(sin),una), cos=findfirst(==(cos),una),
         exp=findfirst(==(exp),una), sqrt=findfirst(f -> f === sqrt || f === safe_sqrt, una),
         log=findfirst(f -> f === log || f === safe_log, una))
 end
 
-function variation_context(dataset, options, curmaxsize, rng; population=nothing)
+function variation_context(dataset, options, curmaxsize, rng; population=nothing, island=0)
     options.optimizer_algorithm isa Union{LeastSquaresBFGSOptimizer,BFGS} || return nothing
     options.should_optimize_constants && options.child_refinement !== :none || return nothing
-    options.population_profiles === nothing && exponent_policy(options) === nothing &&
+    options.population_profiles === nothing &&
         dimension_policy(options) === :ignore || return nothing
     options.expression_type === Expression && options.node_type <: Node &&
         options.popmember_type === PopMember || return nothing
@@ -37,7 +42,9 @@ function variation_context(dataset, options, curmaxsize, rng; population=nothing
     ops = operator_indices(options)
     any(isnothing,(ops.add,ops.multiply)) && return nothing
     allowed = [op for op in (:log,:sqrt,:sin,:cos,:exp,:inv) if getproperty(ops,op)!==nothing]
-    isempty(allowed) && return nothing
+    search_power = dataset.n >= 32 && ops.power !== nothing && options.max_evals === nothing
+    isempty(allowed) && !search_power && return nothing
+    exponent_policy(options) !== nothing && !search_power && return nothing
     rows = randperm(rng,dataset.n)[1:min(512,dataset.n)]
     X = Matrix{Float64}(transpose(dataset.X[:,rows]))
     y = Float64.(dataset.y[rows])
@@ -75,7 +82,15 @@ function variation_context(dataset, options, curmaxsize, rng; population=nothing
         end
         BranchArchive(terms,Inf,0,nothing)
     end
-    return (;pool,center,scale,ops,X,coordinates,target=Float64.(dataset.y[rows]),degree,branches,nrows=dataset.n)
+    power_pending = Ref(search_power && (island == 0 || isodd(island) || isempty(allowed)))
+    arity = if island > 0 && !power_pending[] && n >= 64 && length(ids) >= 2 && branches !== nothing
+        role = (2,0,3,0,4,0,0,3,0,2,0)[mod1(island,11)]
+        n >= 160 ? role : min(2,role)
+    else
+        0
+    end
+    return (;pool,center,scale,ops,X,coordinates,rows,power_pending,population,arity,
+        target=Float64.(dataset.y[rows]),degree,branches,nrows=dataset.n)
 end
 
 function encode_subtree(t,ops)::Union{Nothing,Gene}
@@ -122,6 +137,8 @@ function decode_subtree(t, ops, node, ::Type{T}) where {T}
         return node(;op=getproperty(ops,op),l=x,r=decode_subtree(t.b,ops,node,T))
     elseif op === :inv
         return node(;op=ops.inv,l=node(;val=one(T)),r=x)
+    elseif op in (:power,:fixed_power)
+        return node(;op=ops.power,l=x,r=node(;val=T(t.value)))
     elseif op in (:scale,:phase,:offset)
         id = op === :scale ? ops.multiply : ops.add
         (op === :scale ? isone(T(t.value)) : iszero(T(t.value))) && return x
@@ -203,13 +220,25 @@ function materialize(ctx, child, dataset, options; prune=false)
     T = eltype(dataset.X)
     tol = 1e-9 * scale
     tree = abs(w[1]) <= tol ? nothing : node(;val=T(w[1]))
+    active,weights = Gene[],Float64[]
     for (i,t) in enumerate(terms)
         c = w[i+1]
         abs(c) * maximum(abs,view(A,:,i+1)) > tol || continue
         c *= multipliers[i+1]
         isfinite(T(c)) || return nothing
-        term = decode_subtree(t,ops,node,T)
-        abs(c-1) <= 1e-10 || (term = node(;op=ops.multiply,l=node(;val=T(c)),r=term))
+        push!(active,t)
+        push!(weights,abs(c-1) <= 1e-10 ? 1.0 : c)
+    end
+    options.should_simplify && factor_sum!(active,weights)
+    for (i,t) in enumerate(active)
+        c = weights[i]
+        iszero(c) && continue
+        if options.should_simplify
+            term = compact_product(t,c,ops,node,T)
+        else
+            term = decode_subtree(t,ops,node,T)
+            isone(c) || (term = node(;op=ops.multiply,l=node(;val=T(c)),r=term))
+        end
         tree = tree === nothing ? term : node(;op=ops.add,l=tree,r=term)
     end
     return tree === nothing ? nothing : create_expression(tree,options,dataset)
@@ -217,10 +246,19 @@ end
 
 function semantic_variation!(ctx, parent, dataset, options, rng)
     pool = ctx.pool
+    if ctx.power_pending[]
+        ctx.power_pending[] = false
+        return power_crossover(ctx,dataset,options,rng)
+    end
+    isempty(pool.ops) && return nothing,0.0
     if ctx.branches !== nothing
         archive = ctx.branches
         archive.visits += 1
-        if archive.visits in (1,5,17,65) && archive.loss > 1e-26
+        if ctx.arity > 0 && archive.visits == 3 && archive.loss > 1e-26
+            return diverse_crossover(ctx,dataset,options,rng)
+        end
+        partial = archive.visits == 9 && length(ctx.target) >= 64 && 2 <= size(ctx.X,2) <= 6
+        if (partial || archive.visits in (1,5,17,65)) && archive.loss > 1e-26
             return branch_crossover(ctx,parent,dataset,options,rng)
         end
     end
