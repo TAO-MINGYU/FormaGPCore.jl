@@ -187,20 +187,16 @@ function (ex::AbstractComposableExpression)(
     x::AbstractVector, _xs::Vararg{AbstractVector,N}
 ) where {N}
     __xs = (x, _xs...)
-    # Wrap it up for the recursive call
     xs = map(Base.Fix2(ValidVector, true), __xs)
     result = ex(xs...)
-    # Unwrap it
     if _is_valid(result)
         return _get_value(result)
     else
-        # TODO: Make this more general. Like checking if the eltype is numeric.
         x = _get_value(result)
         nan = convert(eltype(x), NaN)
         return x .* nan
     end
 end
-# Method for all-Number arguments (scalars)
 function (ex::AbstractComposableExpression)(x::Number, _xs::Vararg{Number,N}) where {N}
     xs = (x, _xs...)
 
@@ -217,13 +213,11 @@ function (ex::AbstractComposableExpression)(
             xs[first_valid_vector_idx]::ValidVector
         end
 
-    # Convert Numbers to ValidVectors based on first ValidVector's size
     valid_args = ntuple(length(xs)) do i
         arg = xs[i]
         if arg isa ValidVector
             arg
         else
-            # Convert Number to ValidVector with repeated values
             filled_array = similar(sample_vector.x)
             fill!(filled_array, arg)
             ValidVector(filled_array, true)
@@ -239,11 +233,8 @@ function (ex::AbstractComposableExpression)(
     end
 end
 function (ex::AbstractComposableExpression{T})() where {T}
-    X = Matrix{T}(undef, 0, 1)  # Value is irrelevant as it won't be used
-    # TODO: We force avoid the eval_context here,
-    #       to get a faster constant evaluation result...
-    #       but not sure if this is a good idea.
-    out, complete = eval_tree_array(ex, X)  # TODO: The valid is not used; not sure how to incorporate
+    X = Matrix{T}(undef, 0, 1)
+    out, complete = eval_tree_array(ex, X)
     y = only(out)
     return complete ? y::T : nan(y)::T
 end
@@ -254,12 +245,8 @@ function (ex::AbstractComposableExpression)(
     x::AbstractComposableExpression, _xs::Vararg{AbstractComposableExpression,N}
 ) where {N}
     xs = (x, _xs...)
-    # To do this, we basically want to put the tree of x
-    # into the position of variable 1, and so on!
     tree = copy(get_contents(ex))
     xs_trees = map(get_contents, xs)
-    # TODO: This is a bit dangerous, no? We are assuming
-    # that `foreach` won't try to go down the copied trees
     foreach(tree) do node
         if node.degree == 0 && !node.constant
             set_node!(node, copy(xs_trees[node.feature]))
@@ -268,10 +255,7 @@ function (ex::AbstractComposableExpression)(
     return with_contents(ex, tree)
 end
 
-# TODO: More methods for passing simple numbers to ComposableExpression (in combination with other inputs as well)
 
-# Basically we want to vectorize every single operation on ValidVector,
-# so that the user can use it easily.
 
 function _apply_operator_values(op::F, vx::Vararg{Any,N}) where {F<:Function,N}
     safe_op = get_safe_op(op)
@@ -376,7 +360,6 @@ ValidVector handles validity/batching automatically in template expressions.""",
 end
 
 #! format: off
-# First, binary operators:
 for op in (
     :*, :/, :+, :-, :^, :÷, :mod, :log,
     :atan, :atand, :copysign, :flipsign,
@@ -418,6 +401,5 @@ for op in (:getindex, :size, :append!, :setindex!)
     @eval Base.$(op)(::ValidVector, ::Any...) = throw(ValidVectorAccessError())
 end
 
-# TODO: Support for 3-ary operators
 
 end

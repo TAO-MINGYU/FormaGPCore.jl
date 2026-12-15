@@ -5,61 +5,6 @@ using ..MutationsModule: AbstractMutation, ConstantMutation, ConstantMutationCon
 using ..CrossoversModule: AbstractCrossover
 using ..UtilsModule: strictmap
 
-# ────────────────────────────────────────────────────────────────────────────
-# Hook naming taxonomy
-# ────────────────────────────────────────────────────────────────────────────
-#
-# All plugin hooks belong to one of six categories. The name's verb/suffix
-# tells you the contract; the docstring tells you the semantics.
-#
-#   `on_X_start!` / `on_X_end!`   — Observer. Engine fires; plugin reacts.
-#                                   Return value ignored. `!` because state
-#                                   may mutate. Composes by iteration.
-#
-#   `X_multiplier`                — Multiplier. Returns a `Real` the engine
-#                                   multiplies into a base value. Reads like
-#                                   a Julia getter (`length`, `size`). Plugins
-#                                   compose multiplicatively in tuple order.
-#
-#   `condition_X!`                — Conditioner. Mutates a passed struct in
-#                                   place. Engine layers plugin conditioning
-#                                   on top of its own. Composes by sequential
-#                                   in-place mutation in tuple order.
-#
-#   `init_X`                      — Factory (one-time). Called once per
-#                                   (plugin, output) at startup. Returns a
-#                                   new instance.
-#
-#   `prepare_X`                   — Factory (per-context). Called per dispatch
-#                                   with the dataset. Returns a new instance
-#                                   for the worker.
-#
-#   `plugin_X`                     — Defaults. Returns configuration contributed
-#                                   by a plugin when Options is constructed.
-#
-# When adding a new hook: pick a category, follow the verb shape. If the name
-# feels ambiguous, the contract probably isn't one of these six — rethink
-# whether you need a new category or are forcing the feature into the wrong
-# shape.
-#
-# ── Hook argument-order convention ──────────────────────────────────────────
-#
-# All hooks follow the same positional convention:
-#
-#     (mutated_thing_if_any, state, plugin, ...other_context)
-#
-# - For `!` functions that mutate one specific thing (e.g.
-#   `condition_X!(X, ...)`), the mutated thing is the FIRST arg, then
-#   `state`, then `plugin`.
-# - For observer `on_X_end!` hooks, the state is the mutated thing, so
-#   ordering is `(state, plugin, ...)`.
-# - For non-`!` hooks that read state without mutating (`*_multiplier`,
-#   `init_member`, etc.), ordering is still `(state, plugin, ...)`.
-# - For constructor hooks that *create* a state (`init_plugin_state`) — no
-#   state exists yet, so plugin is the dispatch key and goes first.
-#
-# The verb/suffix in the name + this ordering rule together ARE the contract.
-# ────────────────────────────────────────────────────────────────────────────
 
 """
     AbstractPlugin
@@ -305,8 +250,6 @@ function tournament_cost_multiplier(_, ::AbstractPlugin, member, options)
     return 1.0
 end
 
-# Internal log-domain adapter preserves existing plugin methods. Built-in
-# exponential penalties override this without ever forming the exponential.
 function _tournament_log_penalty(state, plugin::AbstractPlugin, member, options)
     multiplier = Float64(tournament_cost_multiplier(state, plugin, member, options))
     multiplier >= 0 || throw(ArgumentError("tournament multipliers must be nonnegative"))
@@ -401,8 +344,6 @@ function init_member(_, ::AbstractPlugin, dataset, options)
     return nothing
 end
 
-# Ask every plugin, then require at most one provider. `map` over the
-# heterogeneous tuple and `Base.tail` extraction keep this inferable.
 @inline function resolve_init_member(states::Tuple, plugins::Tuple, dataset, options)
     candidates = strictmap((s, p) -> init_member(s, p, dataset, options), states, plugins)
     count(!isnothing, candidates) > 1 && _init_member_conflict(plugins, candidates)
@@ -520,15 +461,10 @@ Default returns `nothing`.
     return nothing
 end
 
-# Forward declarations for factories implemented by concrete plugin modules.
-# Legacy-kwarg factories may return `nothing` when the kwarg disables them.
 function default_adaptive_parsimony_plugin end
 function default_simulated_annealing_plugin end
 function default_adaptive_mutation_weights_plugin end
 
-# Append defaults whose type isn't already in the user tuple. Each default
-# may be `nothing` (auto-injected plugin disabled by the legacy kwarg) and
-# is filtered out.
 @unstable function _merge_with_default_plugins(
     @nospecialize(user_plugins::Tuple), @nospecialize(default_plugins...)
 )
@@ -537,4 +473,4 @@ function default_adaptive_mutation_weights_plugin end
     return (user_plugins..., novel...)
 end
 
-end  # module PluginModule
+end

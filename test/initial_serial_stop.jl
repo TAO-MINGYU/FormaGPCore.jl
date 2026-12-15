@@ -104,7 +104,6 @@ end
             @test sum(sum,s.dispatches.initial_submitted) == 0
             @test sum(sum,s.dispatches.received) == 0
             @test sum(sum,s.dispatches.uncollected_at_stop) == 0
-            # Only the single-output fixture scores a built-in polynomial seed.
             expected_evaluations = outputs == 1 ? [[2.0, 0.0, 0.0]] : [zeros(3), zeros(3)]
             @test s.reported_evaluations_by_output_population == expected_evaluations
             @test !s.evaluation_accounting.physical_work_complete
@@ -125,8 +124,6 @@ end
         try
             SR.PopulationSeedingModule.POPULATION_EXECUTION_HOOK[] = event ->
                 push!(events,(event.output,event.population))
-            # Uniform weights keep least squares and suppress the built-in seed,
-            # so the single-output frontier is first populated by a search cycle.
             weights = outputs == 1 ? ones(length(Y)) : nothing
             result=run(opts; outputs,weights,return_statistics=true)
             expected=outputs == 1 ? [(1,1)] : [(1,1),(1,2),(1,3),(2,1)]

@@ -141,15 +141,12 @@ function profiled_options(options::AbstractOptions, profile::IslandProfile)
     _validate_profile(profile, options)
     operator_affinity = profile.operator_affinity === nothing ?
         options.operator_affinity : profile.operator_affinity
-    # Inherit the resolved global or explicitly selected profile controls.
     mutations, crossovers = options.mutations, options.crossovers
     exploration = options.mutation_affinity_exploration
     scope = hasproperty(options, :profile_feature_masks) ? options.profile_feature_masks : nothing
     allowed = scope === nothing ? nothing : findall(scope[profile.name])
     is_afe = hasproperty(options, :afe_profile) && options.afe_profile === profile.name
     feature_affinity = if is_afe
-        # Uniform unless an explicit local matrix is configured. The Python
-        # bridge resolves receiving-profile priors in final column order.
         profile.feature_affinity
     else
         base_affinity = profile.feature_affinity === nothing ? options.feature_affinity : profile.feature_affinity

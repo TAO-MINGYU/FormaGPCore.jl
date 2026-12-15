@@ -49,8 +49,6 @@ struct RestrictedParameterRefs{R,V,O}
     original::R
     values::V
     active::Vector{Int}
-    # The exponent count is runtime state. Specializing the optimizer on a
-    # tuple length recompiles the entire Optim call chain for every new count.
     signature::Tuple
     options::O
 end
@@ -70,12 +68,9 @@ mutable struct OptimizerCallLedger
     physical_work_complete::Bool
     linear_basis_tree_calls::Int
     residual_tree_calls::Int
-    # Negative means the legacy unbounded ledger. A nonnegative value is an
-    # absolute physical-call ceiling shared by every branch and restart.
     physical_call_limit::Int
 end
 OptimizerCallLedger() = OptimizerCallLedger(0, 0, 0, 0, 0, true, 0, 0, -1)
-# Preserve the existing positional construction of this call-local ledger.
 OptimizerCallLedger(a, b, c, d, e, f) = OptimizerCallLedger(a, b, c, d, e, f, 0, 0)
 OptimizerCallLedger(a, b, c, d, e, f, g) = OptimizerCallLedger(a, b, c, d, e, f, g, 0)
 OptimizerCallLedger(a, b, c, d, e, f, g, h) = OptimizerCallLedger(a, b, c, d, e, f, g, h, -1)
@@ -133,8 +128,6 @@ function optimizer_evaluations(ledger::OptimizerCallLedger, dataset::Dataset)
         ledger.linear_basis_tree_calls + ledger.residual_tree_calls) * dataset_fraction(dataset)
 end
 
-# Returns (is_affine_in_all_constants, contains_a_constant). Operator identity,
-# rather than sampled numerical agreement, proves the eligible grammar.
 function _affine_constant_structure(node::Node, options)
     node.degree == 0 && return (true, node.constant)
     left, left_constants = _affine_constant_structure(node.l, options)
@@ -177,7 +170,6 @@ function _try_linear_constants!(f, x0, refs, dataset, member, options, optimizer
     dataset.y === nothing && return nothing
     _affine_constant_structure(root, options)[1] || return nothing
     n, k = dataset.n, length(x0)
-    # Bound the algorithm's private design workspace, never the job resources.
     n > 0 && k > 0 && n * (k + 1) <= 2^22 || return nothing
     optimizer_options.iterations > 0 || return nothing
     optimizer_options.callback === nothing || return nothing
@@ -189,7 +181,6 @@ function _try_linear_constants!(f, x0, refs, dataset, member, options, optimizer
     try
         baseline = f(original)
         isfinite(baseline) || return nothing
-        # Zero is already globally optimal for the eligible nonnegative loss.
         iszero(baseline) && return (member, optimizer_evaluations(f.ledger, dataset) - before)
         parameters = zeros(eltype(x0), k)
         function probe!()
@@ -278,7 +269,6 @@ Base.@noinline function _affine_constant_block(root::Node, refs, options)
         if op === (+) || op === plus || op === (-) || op === sub
             return vcat(left, right)
         elseif op === (*) || op === mult
-            # Combining both blocks would introduce parameter products.
             return length(left) >= length(right) ? left : right
         elseif op === (/)
             return left
@@ -398,8 +388,6 @@ Base.@noinline function _explore_projected_parameters(f, parameters, block, acti
             return best, best_loss
         end
         for index in active
-            # Later coordinates start from the best accepted training proposal.
-            # The singleton case retains exactly the original proposal sequence.
             anchor = copy(best)
             step = max(1.0, abs(Float64(anchor[index])))
             for offset in (-2.0, -1.0, 1.0, 2.0)
@@ -460,11 +448,8 @@ function _try_residual_constants!(f, x0, refs, dataset, member, options, optimiz
     raw_count() = f.ledger.scalar_loss_calls + f.ledger.residual_tree_calls +
         f.ledger.linear_basis_tree_calls
     initial_count = raw_count()
-    # Keep the original solver schedule while counting only executed probes.
-    # Saved derivative work belongs only to this private planning counter.
     cached_probe_calls = Ref(0)
     last_jacobian_probe_calls = 0
-    # Reserve the last call for native regularized-loss verification.
     room(calls) = limit <= 0 || raw_count() - initial_count + cached_probe_calls[] + calls + 1 <= limit
     function residual(parameters)
         room(1) && all(isfinite, parameters) || return nothing
@@ -484,8 +469,6 @@ function _try_residual_constants!(f, x0, refs, dataset, member, options, optimiz
         current_loss = baseline
         block = k >= 3 ? _affine_constant_block(get_tree(tree), refs, options) : Int[]
         projected = false
-        # One owner for all same-shape initial, derivative and exploration
-        # projections. A single assignment keeps captured cache types stable.
         projection_svd_cache = if 2 <= length(block) < k && room(length(block) + 2)
             _ProjectionSVDCache()
         else
@@ -506,9 +489,6 @@ function _try_residual_constants!(f, x0, refs, dataset, member, options, optimiz
         end
         active = projected ? setdiff(collect(1:k), block) : collect(1:k)
         q = length(active)
-        # Every derivative of the profiled residual refits the same affine
-        # block. Leaving the coefficients fixed here recreates G1's strongly
-        # correlated full-parameter system.
         function profile_residual(parameters)
             fitted = projected ? _project_linear_block(f, parameters, block,
                 refs, dataset, member, options, room; svd_cache=projection_svd_cache, workspace=projection_workspace) : parameters
@@ -528,9 +508,6 @@ function _try_residual_constants!(f, x0, refs, dataset, member, options, optimiz
         jacobian_parameters = copy(parameters)
         for iteration in 1:optimizer_options.iterations
             iszero(current_loss) && break
-            # Small local steps can approach a degenerate basis without
-            # crossing the intervening nonconvex basin. Preserve the validated
-            # third-iteration check; multiple coordinates can also stall later.
             check_profile = q == 1 ? iteration == 3 : iteration >= 3 && !profile_explored
             reference_loss = q == 1 ? profile_start_loss : lagged_loss
             early_exploration = iteration == 3
@@ -600,9 +577,6 @@ function _try_residual_constants!(f, x0, refs, dataset, member, options, optimiz
             direction = -(decomposition.V * coefficients) ./ scales
             all(isfinite, direction) || break
             if projected
-                # Near a degenerate nonlinear basis the profiled derivative
-                # can be tiny. Bound the relative nonlinear step instead of
-                # taking an arbitrarily large, aliased/domain-invalid jump.
                 radius = maximum(abs(direction[j]) /
                     max(1.0, abs(Float64(parameters[active[j]]))) for j in 1:q)
                 radius > 1 && (direction ./= radius)
@@ -676,8 +650,6 @@ function get_search_parameters(ex, options)
     if refs isa AbstractVector{<:Base.RefValue} && length(refs) == length(values)
         append!(active, (i for i in eachindex(refs) if !(refs[i][] in frozen)))
     else
-        # Template parameters and custom hooks can affect exponents through a
-        # combiner. Probe outside the discrete domain, without evaluating data.
         try
             for i in eachindex(values)
                 independent = true
@@ -845,7 +817,6 @@ The caller checks supported objectives/types. Exactly one numerical branch is
 attempted, and neither member age nor the deterministic birth counter advances.
 """
 function optimize_hof_constants(dataset, member, options, optimizer_options, ledger)
-    # Match ordinary coefficient fitting: specialize once before repeated probes.
     return _optimize_hof_constants(
         dataset, member, specialized_options(options), optimizer_options, ledger)
 end
@@ -880,8 +851,6 @@ function optimize_constants_boundary end
         optimizer_options_override,optimizer_nrestarts_override,call_ledger,optimizer_context)
 end
 
-# Keep the native algorithm available unchanged. Its stable-boundary owner is
-# included after the numerical representation modules and delegates here.
 @unstable function _optimize_constants_unstabilized(
     dataset::Dataset{T,L},
     member::P,
@@ -921,8 +890,6 @@ end
         x0,
         refs,
         specialized_options(options),
-        # We use specialized options here due to Enzyme being
-        # more particular about dynamic dispatch
         options.optimizer_algorithm,
         options.optimizer_options,
         rng;
@@ -962,8 +929,6 @@ function _optimize_constants(
     f = Evaluator(tree, refs, ctx,
         call_ledger === nothing ? OptimizerCallLedger() : call_ledger,
         _optimizer_preset_scratch(tree, dataset, options))
-    # Differentiate only the continuous parameter vector. A full-expression
-    # AD pass would still differentiate fixed powers (log of a negative base).
     fg! = GradEvaluator(f, restricted ? nothing : options.autodiff_backend)
     return _optimize_constants_inner(
         f,
@@ -1053,7 +1018,6 @@ function _optimize_constants_inner(
     baseline = f(x0)
     result = Optim.optimize(obj, x0, algorithm, effective_optimizer_options)
     f.ledger.optimizer_reported_f_calls += result.f_calls
-    # Try other initial conditions:
     for _ in 1:restart_count
         xt = let
             ET = eltype(x0)
@@ -1076,7 +1040,6 @@ function _optimize_constants_inner(
         )
         update_birth && (member.birth = get_birth_order(; deterministic=options.deterministic))
     else
-        # Reset to original state
         _set_search_parameters!(member.tree, x0, refs)
     end
 
@@ -1129,8 +1092,6 @@ end
 
 _optimizer_preset_scratch(tree, dataset) = nothing
 function _optimizer_preset_scratch(::Expression{T}, dataset) where {T<:Union{Float32,Float64}}
-    # SubDataset exposes views of the same dense arrays, including indexed
-    # batches. Matching weight types preserve the original broadcast result.
     full = get_full_dataset(dataset)
     full.X isa Matrix{T} && full.y isa Vector{T} || return nothing
     full.weights === nothing || full.weights isa Vector{T} || return nothing
@@ -1150,7 +1111,6 @@ end
 Evaluator(tree, refs, ctx, ledger=OptimizerCallLedger()) =
     Evaluator(tree, refs, ctx, ledger, nothing)
 
-# Other callable integrations retain the historical independent evaluation.
 _eval_optimizer_probe(_, tree, dataset, options) =
     eval_tree_array(tree, dataset.X, options)
 
@@ -1197,8 +1157,6 @@ end
 const CachedPrep = PerTaskCache{Dict{UInt,Any}}()
 
 @unstable function _cached_prep(ctx, backend, example_tree)
-    # We avoid hashing on the tree _value_ because it should not
-    # affect the prep. We want to cache as much as possible!
     key = hash((ctx, backend, typeof(example_tree)))
     stable_get!(CachedPrep[], key) do
         prepare_gradient(ctx, backend, example_tree)

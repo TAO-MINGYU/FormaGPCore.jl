@@ -32,7 +32,7 @@ equations, for use in adaptive losses and parsimony.
 struct RunningSearchStatistics
     window_size::Int
     frequencies::Vector{Float64}
-    normalized_frequencies::Vector{Float64}  # Stores `frequencies`, but normalized (updated once in a while)
+    normalized_frequencies::Vector{Float64}
 end
 
 function RunningSearchStatistics(; options::AbstractOptions, window_size::Int=100000)
@@ -74,10 +74,7 @@ function move_window!(running_search_statistics::RunningSearchStatistics)
     cur_size_frequency_complexities = sum(frequencies)
     if cur_size_frequency_complexities > window_size
         difference_in_size = cur_size_frequency_complexities - window_size
-        # We need frequencyComplexities to be positive, but also sum to a number.
         num_loops = 0
-        # TODO: Clean this code up. Should not have to have
-        # loop catching.
         while difference_in_size > 0
             indices_to_subtract = findall(frequencies .> smallest_frequency_allowed)
             num_remaining = size(indices_to_subtract, 1)
@@ -90,7 +87,6 @@ function move_window!(running_search_statistics::RunningSearchStatistics)
             difference_in_size -= total_amount_to_subtract
             num_loops += 1
             if num_loops > max_loops || total_amount_to_subtract < 1e-6
-                # Sometimes, total_amount_to_subtract can be a very very small number.
                 break
             end
         end
@@ -211,8 +207,6 @@ function mutation_acceptance_multiplier(
     return old_frequency / new_frequency
 end
 
-# Head-side per-cycle hook: update frequencies for the returned population,
-# then slide the window to keep memory bounded.
 function on_generation_end!(
     s::AdaptiveParsimonyState,
     ::AdaptiveParsimonyPlugin,
@@ -242,4 +236,4 @@ end
     end
 )
 
-end  # module AdaptiveParsimonyModule
+end

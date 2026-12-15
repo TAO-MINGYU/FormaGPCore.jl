@@ -77,7 +77,6 @@ function get_nfeatures_for_mutation(::AbstractExpression, context, nfeatures::In
     return nfeatures
 end
 
-# Structured expressions can bind local terminals to different dataset columns.
 get_options_for_mutation(::AbstractExpression, context, options) = options
 generation_options(options::AbstractOptions) = generation_options(options, options.expression_type)
 generation_options(options::AbstractOptions, ::Type) = options
@@ -325,7 +324,6 @@ function mutate_feature(
     options=nothing,
     scope::Symbol=:full,
 ) where {T<:DATA_TYPE}
-    # Quick checks for if there is nothing to do
     nfeatures <= 1 && return tree
     !any(is_feature_leaf, tree) && return tree
     if options !== nothing && options.feature_affinity !== nothing
@@ -418,7 +416,6 @@ end
         @assert D == length(options.nops)
         csum = (0, cumsum(options.nops)...)
         scaled_rand = rand(rng) * last(csum)
-        # COV_EXCL_START
         newnode = Base.Cartesian.@nif(
             $D,
             i -> scaled_rand > csum[i] && scaled_rand <= csum[i + 1],
@@ -429,7 +426,6 @@ end
                 )
             )
         )
-        # COV_EXCL_STOP
         set_node!(node, newnode)
         return generate_exponents!(tree, options, rng)
     end
@@ -468,12 +464,12 @@ end
         scaled_rand = rand(rng) * last(csum)
         newnode = Base.Cartesian.@nif(
             $D,
-            i -> scaled_rand > csum[i] && scaled_rand <= csum[i + 1],  # COV_EXCL_LINE
-            i -> let  # COV_EXCL_LINE
+            i -> scaled_rand > csum[i] && scaled_rand <= csum[i + 1],
+            i -> let
                 arg_to_carry = rand(rng, 1:i)
                 children = Base.Cartesian.@ntuple(
                     i,
-                    j -> if j == arg_to_carry  # COV_EXCL_LINE
+                    j -> if j == arg_to_carry
                         copy(node)
                     else
                         make_random_leaf(nfeatures, T, typeof(tree), rng, options)
@@ -516,12 +512,12 @@ end
 
         newroot = Base.Cartesian.@nif(
             $D,
-            i -> scaled_rand > csum[i] && scaled_rand <= csum[i + 1],  # COV_EXCL_LINE
-            i -> let  # COV_EXCL_LINE
+            i -> scaled_rand > csum[i] && scaled_rand <= csum[i + 1],
+            i -> let
                 carry = rand(rng, 1:i)
                 children = Base.Cartesian.@ntuple(
                     i,
-                    j -> if j == carry  # COV_EXCL_LINE
+                    j -> if j == carry
                         tree
                     else
                         make_random_leaf(nfeatures, T, typeof(tree), rng, options)
@@ -674,10 +670,8 @@ function gen_random_tree(
     ::Type{T},
     rng::AbstractRNG=default_rng(),
 ) where {T<:DATA_TYPE}
-    # Note that this base tree is just a placeholder; it will be replaced.
     tree = constructorof(options.node_type)(T; val=init_value(T))
     for i in 1:length
-        # TODO: This can be larger number of nodes than length.
         tree = append_random_op(tree, options, nfeatures, rng)
     end
     return tree
@@ -692,7 +686,6 @@ end
     rng::AbstractRNG,
 ) where {T,D}
     quote
-        # COV_EXCL_START
         Base.Cartesian.@nif(
             $D,
             i -> arity == i,
@@ -703,7 +696,6 @@ end
                 ),
             ),
         )
-        # COV_EXCL_STOP
     end
 end
 
@@ -731,11 +723,9 @@ function gen_random_tree_fixed_size(
     ::Type{T},
     rng::AbstractRNG=default_rng(),
 ) where {T<:DATA_TYPE}
-    # (1) start with a single leaf
     tree = make_random_leaf(nfeatures, T, options.node_type, rng, options)
     cur_size = 1
 
-    # (2) grow the tree
     while true
         remaining = node_count - cur_size
         remaining == 0 && break
@@ -743,7 +733,6 @@ function gen_random_tree_fixed_size(
         arity = _arity_picker(rng, remaining, options.nops)
         arity == 0 && break
 
-        # choose a random leaf to expand
         leaf = if exponent_policy(options) === nothing
             rand(rng, NodeSampler(; tree, filter=t -> t.degree == 0))
         else
@@ -751,7 +740,6 @@ function gen_random_tree_fixed_size(
             rand(rng, NodeSampler(; tree, filter=t -> t.degree == 0 && !(t in frozen)))
         end
 
-        # make a new operator node of that arity
         newnode = _make_node(arity, leaf, nfeatures, T, options, rng)
         generate_exponents!(newnode, options, rng)
 
@@ -782,24 +770,20 @@ function crossover_trees(
 ) where {N<:AbstractExpressionNode}
     tree1 === tree2 && error("Attempted to crossover the same tree!")
 
-    # copy whole trees so original expressions remain unchanged
     t1 = copy(tree1)
     t2 = copy(tree2)
 
-    # pick random nodes (and parents) in each tree
     n1, p1, i1 = _random_node_and_parent(t1, rng)
     n2, p2, i2 = _random_node_and_parent(t2, rng)
 
     n1 = copy(n1)
 
-    # splice n2 into t1
     if i1 == 0
         t1 = copy(n2)
     else
         set_child!(p1, copy(n2), i1)
     end
 
-    # splice n1 into t2
     if i2 == 0
         t2 = n1
     else
@@ -824,8 +808,6 @@ function size_matched_crossover_trees(
         with_contents_for_mutation(ex2, out2, context2)
 end
 
-# Custom expression wrappers (including TemplateExpression) own their crossover
-# semantics, so retain the existing specialized dispatch for them.
 function size_matched_crossover_trees(
     ex1::AbstractExpression,
     ex2::AbstractExpression,

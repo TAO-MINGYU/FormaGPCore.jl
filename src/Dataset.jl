@@ -106,7 +106,6 @@ end
     elseif prop == :n
         return length(get_indices(d))
     else
-        # Forward all other properties
         return getproperty(get_full_dataset(d), prop)
     end
 end
@@ -140,7 +139,6 @@ function Dataset(
     extra::NamedTuple=NamedTuple(),
     X_dimensions::Union{AbstractVector,Nothing}=nothing,
     y_dimensions=nothing,
-    # Deprecated:
     kws...,
 ) where {T<:DATA_TYPE,L}
     Base.require_one_based_indexing(X)
@@ -158,7 +156,6 @@ function Dataset(
             "the legacy unit and soft dimensional-constraint keywords have been removed.",
         ))
     end
-    # Deprecation warning:
     if haskey(kws, :loss_type)
         Base.depwarn(
             "The `loss_type` keyword argument is deprecated. Pass as an argument instead.",
@@ -221,9 +218,6 @@ function Dataset(
     y_dimensions_value = get_dimensions(T, y_dimensions)
     y_sym_dimensions = get_symbolic_dimensions(T, y_dimensions)
 
-    # Keep omitted input dimensions omitted. Constrained formula types must
-    # receive explicit X_dimensions from the caller; silently replacing them
-    # with dimensionless placeholders would weaken that contract.
     X_dimensions_value = get_dimensions(T, X_dimensions)
     X_sym_dimensions = get_symbolic_dimensions(T, X_dimensions)
 
@@ -263,11 +257,9 @@ end
 
 is_weighted(dataset::Dataset) = dataset.weights !== nothing
 
-# COV_EXCL_START
 get_full_dataset(d::BasicDataset) = d
 get_indices(::BasicDataset) = nothing
 dataset_fraction(d::BasicDataset) = 1.0
-# COV_EXCL_END
 
 function error_on_mismatched_size(_, ::Nothing)
     return nothing
@@ -285,7 +277,6 @@ function has_dimensions(dataset::Dataset)
     return dataset.X_dimensions !== nothing || dataset.y_dimensions !== nothing
 end
 
-# Used for Enzyme
 function Base.fill!(d::Dataset, val)
     _fill!(d.X, val)
     _fill!(d.y, val)

@@ -71,10 +71,10 @@ end
     constant = SR_RNN.create_expression(SR_RNN.Node(Float64; val=0.5), o, dataset)
     member = SR_RNN.PopMember(dataset, constant, o; deterministic=true)
     mask = PS_RNN._rnn_allowed_token_mask(dataset, o, [member])
-    @test mask[2] # g's first local argument binds to the permitted third column.
-    @test mask[3] # f's second argument also binds to the permitted third column.
+    @test mask[2]
+    @test mask[3]
     illegal = PS_RNN._prepare_generated_seed(SR_RNN.Node(Float64; feature=1), dataset, o, MersenneTwister(1))
-    @test !SR_RNN.check_constraints(illegal, dataset, o, 9) # f would refer to forbidden column 1.
+    @test !SR_RNN.check_constraints(illegal, dataset, o, 9)
 end
 
 @testset "Complex profile-diverse initialization and held-out prediction" begin

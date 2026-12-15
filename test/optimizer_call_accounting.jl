@@ -111,7 +111,6 @@ end
     @test ledger.scalar_loss_calls == calls[]
     @test SR.CoreModule.ExponentPolicyModule.exponent_signature(result.tree,options) == signature
     values,refs = CO.get_search_parameters(member.tree,options)
-    # A rejected frozen-signature proposal does not enter the scalar loss.
     rejected_refs = CO.RestrictedParameterRefs(refs.original,refs.values,refs.active,
         (:deliberately_mismatched_signature,),refs.options)
     f = CO.Evaluator(member.tree,rejected_refs,CO.EvaluatorContext(data,options,nothing))
@@ -123,7 +122,6 @@ end
     @test f.ledger.scalar_loss_calls == 0
     @test CO.optimizer_evaluations(f.ledger,data) == 0.0
 
-    # Existing child fallback catches optimizer failures; consumed truth remains.
     options = SR.Options(; binary_operators=(+, *), unary_operators=(),
         default_plugins=(), deterministic=true, loss_function=objective,
         optimizer_nrestarts=0, child_refinement=:safe)
@@ -168,6 +166,6 @@ end
         @test ledger.objective_attempts == ledger.scalar_loss_calls + ledger.value_gradient_requests
         @test CO.optimizer_call_statistics(ledger).normalized_budget_basis == :scalar_calls_plus_ad_request_proxy
     else
-        @test_skip false # Optional Zygote is absent from the official test environment.
+        @test_skip false
     end
 end

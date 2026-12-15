@@ -128,9 +128,6 @@ simplify_child_tree(tree::AbstractExpression, options::AbstractOptions) =
 
 function _same_node(left::AbstractExpressionNode, right::AbstractExpressionNode)
     left.degree == right.degree || return false
-    # Nodes initialize only the fields used by their degree and leaf kind.
-    # Reading an inactive value/feature/operator field can make two identical
-    # expressions compare differently depending on allocation history.
     if left.degree == 0
         left.constant == right.constant || return false
         left.constant && return isequal(left.val, right.val)
@@ -228,7 +225,6 @@ function _refine_trig_phase(dataset, best, options, curmaxsize, eval_context)
     best.tree isa Expression || return best, 0.0
     root = get_tree(best.tree)
     root isa Node && eltype(root) <: Union{Float32,Float64} || return best, 0.0
-    # ChildOptimization is included before StableAffineFinalization.
     affine_module = getfield(parentmodule(@__MODULE__), :StableAffineFinalizationModule)
     affine_module.bounded_unshared_tree(root) || return best, 0.0
     best_complexity = compute_complexity(best.tree, options)
@@ -294,9 +290,6 @@ function _optimize_child_member(
         setfield!(member, :complexity, original_complexity)
         member
     end
-    # Keep the optimizer count visible to the fallback path.  Optimizer or
-    # dimensional-restoration failures must not make completed evaluations
-    # disappear from the search budget accounting.
     num_evals = 0.0
     call_ledger = OptimizerCallLedger()
     try
@@ -315,17 +308,9 @@ function _optimize_child_member(
         else
             optimize_constants(dataset, member, options; rng=rng, call_ledger=call_ledger)
         end
-        # Child refinement is part of evaluating one offspring, not a new
-        # evolutionary generation.  The shared constant optimizer refreshes
-        # `birth` when a fit improves the member; preserve the child lineage
-        # timestamp here so age-aware survival remains deterministic and does
-        # not reward an internal refinement step as an extra generation.
         setfield!(optimized, :birth, original_birth)
         dimensional_coefficient === nothing && return optimized, num_evals
 
-        # Refit candidates may include the protected semi-theoretical outer
-        # coefficient. Restore its lineage value and keep the fitted inner
-        # constants only when the restored expression is still an improvement.
         restored_tree = wrap_dimensional_scale(
             unwrap_dimensional_scale(optimized.tree, options),
             options;
@@ -350,9 +335,6 @@ function _optimize_child_member(
         end
         return restore_original!(), num_evals
     catch
-        # A single invalid child must not abort an otherwise valid evolutionary
-        # run.  The caller still has the evaluated, unoptimized member as a
-        # safe fallback.
         return restore_original!(), max(num_evals, optimizer_evaluations(call_ledger, dataset))
     end
 end
@@ -422,7 +404,7 @@ function refine_child(
             surrogate_state.refinement_cache_hits += 1
             work = if surrogate_state isa RefinementOnlyState
                 surrogate_state.saved_evals += saved.work
-                saved.work  # Preserve the native search's logical max_evals budget.
+                saved.work
             else
                 0.0
             end
@@ -509,8 +491,6 @@ function refine_child(
         best_complexity = compute_complexity(best_member.tree, options)
     end
 
-    # `best_member` may have been returned by a custom optimizer with a stale
-    # cached complexity.  The tree itself is authoritative for the final child.
     getfield(best_member, :complexity) == best_complexity ||
         setfield!(best_member, :complexity, best_complexity)
     if cacheable && isfinite(best_member.cost) && isfinite(best_member.loss)

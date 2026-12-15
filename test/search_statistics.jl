@@ -1,8 +1,6 @@
 using Random: Random
 using Distributed: Distributed
 
-# A real readable stream whose first drain is empty and next read supplies quit.
-# This tests the existing user predicate without modifying search stopping code.
 mutable struct SearchStatisticsQuitStream <: IO
     reads::Int
 end
@@ -69,8 +67,6 @@ end
         :scalar_calls_plus_linear_basis_trees_plus_residual_trees_plus_ad_request_proxy
     @test residual_statistics.evaluation_accounting.physical_work_complete === false
 
-    # Stateful callbacks are intentionally external to the report. Both runs
-    # must execute the exact same true calls and callback sequence.
     events = Any[]
     objective = function (tree, data, options)
         push!(events, (:objective, SR.string_tree(tree, options)))
@@ -138,8 +134,6 @@ end
         SR.UtilsModule.pseudo_time[] = previous_birth
     end
 
-    # Entry-point and legacy-format coverage includes no search iterations,
-    # explicit RuntimeOptions and multioutput state. Initialization remains real.
     empty!(events)
     zero = SR.equation_search(
         X, y; options, niterations=0, parallelism=:serial, runtests=false,
@@ -215,8 +209,6 @@ end
         @test simultaneous.statistics.stop_flags.loss_threshold
         @test simultaneous.statistics.stop_flags.user_quit
         @test simultaneous.statistics.stop_flags.timeout
-        # Checking the polynomial fit and scoring its seed count as two
-        # evaluations before the first population-search cycle is dispatched.
         @test simultaneous.statistics.stop_flags.max_evals
         @test simultaneous.statistics.stop_scope === :initial_population_search
         @test simultaneous.statistics.dispatches.initial_submitted == [[0, 0, 0]]
@@ -239,7 +231,6 @@ end
         final_refinement=SR.FinalRefinementOptions(max_evals=1, max_rounds=1))
     @test last(refined.result) isa SR.FinalRefinementResult
 
-    # Actual concurrent smoke is opt-in for an allocation able to own workers.
     if get(ENV, "FORMAGP_S1_PARALLEL_TESTS", "0") == "1"
         for mode in (:multithreading, :multiprocessing)
             parallel_options = SR.Options(;
@@ -250,8 +241,6 @@ end
                 should_simplify=false, child_refinement=:none, save_to_file=false,
                 input_stream=devnull,
             )
-            # The allocated runner can pin the two one-thread workers to its
-            # separate physical cores without changing the test/search logic.
             addprocs_single = function (count; lazy, exeflags)
                 Distributed.addprocs(count; lazy, exeflags=`$exeflags --threads=1`)
             end

@@ -1,5 +1,3 @@
-# Screen addends by the training residual of a smooth proxy, so that a weak
-# link need not compete directly with the unfinished fit of a stronger one.
 function _third_effect_basis(x)
     lo,hi=extrema(x)
     hi>lo || return zeros(length(x),0)
@@ -13,8 +11,6 @@ function _third_effect_basis(x)
 end
 
 function _third_phase_groups(A,P,primitive,target,charge,periodic_bases=())
-    # A smooth dependence on x also accounts for its square. Raw and square
-    # phases are both restored when testing the actual links below.
     ids=findall(t->t[1]!=t[2],primitive)
     C=[_third_effect_basis(view(P,:,j)) for j in axes(P,2)]
     for j in eachindex(periodic_bases)
@@ -38,8 +34,6 @@ function _third_phase_groups(A,P,primitive,target,charge,periodic_bases=())
             isfinite(loss) && (children[next]=loss)
         end
         level=sort!(collect(keys(children));by=g->(children[g],g))
-        # Separate near alternatives early; only a few complete triples
-        # proceed into nonlinear refinement.
         level=first(level,min(depth==3 ? 4 : 8,length(level)))
     end
     return level,C
@@ -70,9 +64,6 @@ function _third_role_links(P,X,A,C,target,support,j,atoms,B,primitive,charge)
     end
     sort!(ranked;by=r->r.loss)
     choices=first(ranked,min(3,length(ranked)))
-    # A smooth weak effect can resemble several links after subtraction of
-    # the quadratic background. Keep a fitted raw-coordinate start for each
-    # available link until the other two effects have been fitted jointly.
     for r in ranked
         t=r.b.term
         t.a==j || continue

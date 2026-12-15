@@ -1,8 +1,5 @@
 using LinearAlgebra: Diagonal, diag
 
-# Fit y = A(x) + b * outer(inner(u)) with a scalar or two-input product phase.
-# Start with a complementary polynomial background. If needed, allow the
-# background to use the same input as a single-input phase.
 const _IC_POSITIVE = (:log,:sqrt,:inv)
 
 function _composition_phases(X,y,charge; include_squares=false)
@@ -195,7 +192,6 @@ function _composition_tree(dataset::Dataset{T}, options, ops, phase, scales, fit
                 m,c = op===:sqrt ? (sqrt(h),0.) : (1.,log(h))
             end
         else
-            # Equivalent half-period shifts differ by the sign of the readout.
             signout = op === :sin && m < 0 ? -1. : 1.
             if m < 0
                 m,c = -m,-c

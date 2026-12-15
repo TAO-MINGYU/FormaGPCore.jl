@@ -29,7 +29,6 @@ using FormaGPCore, Test, Random, LinearAlgebra
             CO.bounded_optimizer_options(options; iterations=8, f_calls_limit=64), ledger)
         prediction, valid = SR.eval_tree_array(fitted.tree, X, options)
 
-        # Independent Float64 QR reference, including nonuniform and zero weights.
         design = hcat(Float64.(transpose(X)), ones(length(y)))
         scale = weights === nothing ? ones(length(y)) : sqrt.(Float64.(weights))
         coefficients = (design .* scale) \ (Float64.(y) .* scale)

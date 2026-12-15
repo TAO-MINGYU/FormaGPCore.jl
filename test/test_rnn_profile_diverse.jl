@@ -9,7 +9,6 @@ const RNN_PS = RNN_SR.PopulationSeedingModule
     member = RNN_SR.PopMember(dataset, RNN_SR.Node(Float64; feature=1), options; deterministic=true)
     population = RNN_SR.Population([RNN_SR.PopMember(dataset,
         RNN_SR.Node(Float64; val=Float64(k)), options; deterministic=true) for k in 1:8])
-    # A one-member seed archive must not consume all eight formal slots.
     if isdefined(RNN_PS, :inject_profile_diverse_seeds!)
         report = RNN_PS.inject_profile_diverse_seeds!(population, [], [member], dataset, options)
         @test report["actual"] == 1
@@ -17,7 +16,6 @@ const RNN_PS = RNN_SR.PopulationSeedingModule
         RNN_PS.inject_initial_seeds!(population, [], [member], options)
         @test count(m -> RNN_PS._expression_tokens(m.tree, options, 1) == [2], population.members) == 1
     end
-    # Constant-collapsed replay must copy the true optimized constant.
     original = RNN_SR.PopMember(dataset, RNN_SR.Node(Float64; val=1.23456789012345), options; deterministic=true)
     tied = RNN_SR.PopMember(dataset, RNN_SR.Node(Float64; val=2.5), options; deterministic=true)
     tied.cost = original.cost
@@ -36,7 +34,6 @@ const RNN_PS = RNN_SR.PopulationSeedingModule
         @test RNN_PS.exact_expression_key(proposals[2]) == RNN_PS.exact_expression_key(member)
         @test rand(rng) == rand(MersenneTwister(11))
     end
-    # Every receiving group must get a separate demand/budget allocation.
     @test isdefined(RNN_PS, :allocate_rnn_budget)
     if isdefined(RNN_PS, :allocate_rnn_budget)
         @test RNN_PS.allocate_rnn_budget(8, [4, 2, 1]) == [4, 2, 2]
@@ -118,7 +115,6 @@ end
         rnn_gpsr_seed_strategy=:legacy, rnn_profile_controls=Dict(:a => Dict(:rnn_gpsr_seeding => false)))
 end
 
-# Frozen pre-cache selection rule as an independent semantic oracle.
 function reference_diverse_selection(members, q, o, nf; fraction=RNN_PS.diversity_fraction(o), excluded=Set{Any}(), rotation=0, usage_counts=Dict{Any,Int}())
     q <= 0 && return RNN_PS.AbstractPopMember[]
     ordered = sort(collect(members); by=RNN_PS._member_cost, alg=MergeSort)
@@ -135,7 +131,6 @@ function reference_diverse_selection(members, q, o, nf; fraction=RNN_PS.diversit
     result = RNN_PS.AbstractPopMember[popfirst!(unique)]
     elite_count = max(1, ceil(Int, q * (1 - fraction)))
     structures = Set{Any}([RNN_PS._structure_key(first(result), o, nf)])
-    # Prefer one constant instance per structure, then allow distinct constants.
     while !isempty(unique) && length(result) < min(q, elite_count)
         index = findfirst(m -> RNN_PS._structure_key(m, o, nf) ∉ structures, unique)
         index = something(index, 1)
@@ -274,7 +269,7 @@ end
         seed=4401, deterministic=true, rnn_gpsr_seeding=true, rnn_gpsr_seed_strategy=:profile_diverse,
         rnn_gpsr_candidate_count=32, rnn_gpsr_maxsize=10, rnn_gpsr_proposal_count=16, rnn_gpsr_rounds=2,
         rnn_gpsr_population_size=8, rnn_gpsr_ncycles_per_iteration=0, save_to_file=false)
-    donor_tokens = [7,5,6,8,2,3,4] # sin(cos(x1*x2)) + x3
+    donor_tokens = [7,5,6,8,2,3,4]
     child_tokens = [5,6,8,2,3]
     node = RNN_PS._decode_expression_tokens(donor_tokens,Float64,o,3,MersenneTwister(2))
     host = RNN_SR.PopMember(d,node,o;deterministic=true)
@@ -331,7 +326,6 @@ end
     @test 1<=length(examples)<=bill["native_evaluations"]<=2
     @test all(m -> m.ref==0 && RNN_PS._seed_legal(m,d,o;maxsize=12),examples)
     @test early_report["evaluations"]["extra"]≈bill["equivalent_evaluations"]+bill["native_evaluations"]
-    # Corpus-only members cannot provide exact-constant replay from an empty archive.
     tokens=RNN_PS._tree_tokens(first(examples).tree,o,3)
     call=(args...) -> [tokens]
     known=fill(tokens,RNN_PS.MIN_RNN_GPSR_TRAINING_EXAMPLES)
@@ -508,7 +502,6 @@ end
         expr=RNN_PS.create_expression(copy(original),o,d)
         c=(;expr,kind="sum",engineered=false)
         pool=NamedTuple[c,c]; preview=Dict{String,Any}()
-        # A matching signature alone cannot justify an alias with different values.
         mat=copy(X)
         match || (mat[3,1]+=0.1)
         data=RNN_SR.Dataset(mat,d.y;variable_names=d.variable_names)

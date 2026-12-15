@@ -122,7 +122,6 @@ function _log_scalars(;
 ) where {T,L}
     out = Dict{String,Any}()
 
-    #### Population diagnostics
     out["population"] = Dict([
         "complexities" => let
             complexities = Int[]
@@ -133,7 +132,6 @@ function _log_scalars(;
         end
     ])
 
-    #### Summaries
     dominating = calculate_pareto_frontier(hall_of_fame)
     trees = [member.tree for member in dominating]
     losses = L[member.loss for member in dominating]
@@ -146,7 +144,6 @@ function _log_scalars(;
         ),
     ])
 
-    #### Full Pareto front
     out["equations"] = let
         equations = String[
             string_tree(member.tree, options; variable_names=dataset.variable_names) for
@@ -171,11 +168,9 @@ function pareto_volume(
     y = use_linear_scaling ? copy(losses) : @.(log10(losses + eps(L)))
     x = @. log10(complexities)
 
-    # Add a point equal to the best loss and largest possible complexity, + 1
     push!(y, minimum(y))
     push!(x, log10(maxsize + 1))
 
-    # Add a point to connect things:
     push!(y, maximum(y))
     push!(x, maximum(x))
 

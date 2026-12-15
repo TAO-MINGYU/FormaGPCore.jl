@@ -1,5 +1,3 @@
-# For y = carrier * factor * outer(h), invert the measured residual and
-# project h on dimensionless atoms. All trial trees still use raw input indices.
 function _inverse_chart(coords, options, op, fit)
     node = constructorof(options.node_type)
     basic = copy(coords)
@@ -39,8 +37,6 @@ function _inverse_screen(chart,base,y,fit,valid,options,evaluations,fraction)
     return best
 end
 
-# With a fixed exponent slope the two multiplier coefficients are linear.
-# Project their directions out of the slope derivative for the next update.
 function _inverse_affine_fit(g,f,h,y,k,evaluations,cost,stop)
     function evaluate(slope)
         stop() && return nothing
@@ -133,8 +129,6 @@ function _inverse_chart_fit!(
     exp_idx=findfirst(==(exp),options.operators.unaops)
     exp_idx===nothing && return
 
-    # Linearize the log of (1 + beta*f) at beta=1. Its derivative f/(1+f)
-    # screens exponent atoms before the continuous factor coefficient is fitted.
     terms=copy(chart.basic)
     for a in chart.basic
         push!(terms,_CoordinateAtom(times(a.tree,a.tree),a.values.^2,2a.size+1))

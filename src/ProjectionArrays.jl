@@ -1,4 +1,3 @@
-# Arrays belong to one residual optimizer and never enter a model or checkpoint.
 struct _ProjectionArrays
     design::Matrix{Float64}
     offset::Vector{Float64}
@@ -48,7 +47,6 @@ Base.@noinline function _project_linear_block_workspace(f, parameters, block, re
     try
         values = probe()
         values === nothing && return nothing
-        # Allocate only after a successful offset, just as the native path does.
         arrays = _projection_arrays!(owner, dataset, length(block))
         offset, design = arrays.offset, arrays.design
         offset .= Float64.(values)
@@ -57,7 +55,6 @@ Base.@noinline function _project_linear_block_workspace(f, parameters, block, re
             values = probe()
             proposal[index] = zero(eltype(proposal))
             values === nothing && return nothing
-            # Convert before subtracting: Float32 subtraction would change the fit.
             @views design[:, column] .= Float64.(values) .- offset
         end
         target = arrays.target

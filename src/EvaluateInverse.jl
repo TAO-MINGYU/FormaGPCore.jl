@@ -5,7 +5,6 @@ using DynamicExpressions:
 
 using ..InverseFunctionsModule: approx_inverse
 
-# Helper struct for returning results
 struct ResultOk{T}
     x::T
     ok::Bool
@@ -69,7 +68,7 @@ end
     y::AbstractVector{T},
     eval_kws::NamedTuple,
 )::ResultOk where {T,N<:AbstractExpressionNode{T,2},O<:OperatorEnum}
-    op_type = O.parameters[1]  # Tuple{Tuple{unary...}, Tuple{binary...}}
+    op_type = O.parameters[1]
     nuna = length(op_type.parameters[1].parameters)
     nbin = length(op_type.parameters[2].parameters)
     quote
@@ -145,7 +144,7 @@ function dispatch_deg2(
         return _eval_inverse_tree_array(
             right_child, X, operators, node_to_invert_at, y, eval_kws
         )
-    else  # any(===(node_to_invert_at), left_child)
+    else
         (result_r, complete_r) = eval_tree_array(right_child, X, operators; eval_kws...)
         !complete_r && return ResultOk(result_r, complete_r)
         complete_inv_l = deg2_invert_left!(y, result_r, op)

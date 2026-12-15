@@ -48,7 +48,7 @@ function build_mutation_step(wrappers::Tuple, base_step::F) where {F}
     return _add_mutation_step_layer(first(wrappers), inner)
 end
 _add_mutation_step_layer(::Nothing, inner) = inner
-function _add_mutation_step_layer(wrapper, inner)  # COV_EXCL_LINE
+function _add_mutation_step_layer(wrapper, inner)
     return MutationStepLayer(wrapper, inner)
 end
 
@@ -57,7 +57,7 @@ Engine-owned state for one mutation step. Mutable contents accumulate every
 middleware attempt so evaluation counts, Hall-of-Fame updates, and tracing
 stay under engine control.
 """
-struct MutationStep{D,P,O,S,E,H,A,M,R,G}
+struct MutationStep{D,P,O,S,E,H,A,M,R,G,V}
     dataset::D
     population::P
     curmaxsize::Int
@@ -70,6 +70,7 @@ struct MutationStep{D,P,O,S,E,H,A,M,R,G}
     traced_steps::R
     surrogate_state::Union{Nothing,SurrogateState,RefinementOnlyState}
     rng::G
+    variation::V
 end
 
 function (step::MutationStep)(parent)
@@ -83,6 +84,7 @@ function (step::MutationStep)(parent)
         plugin_states=step.plugin_states,
         eval_context=step.eval_context,
         population_for_backsolve=step.population,
+        variation=step.variation,
         surrogate_state=step.surrogate_state,
         rng=step.rng,
     )
@@ -174,8 +176,6 @@ function _replace_with_survival!(pop, babies, options::AbstractOptions)
     return _replace_regularized!(pop, babies)
 end
 
-# Pass through the population several times, replacing the oldest
-# with the fittest of a small subsample
 function reg_evol_cycle(
     dataset::Dataset{T,L},
     pop::P,
@@ -184,6 +184,7 @@ function reg_evol_cycle(
     trace::MaybeTrace;
     plugin_states::Tuple,
     best_seen::HallOfFame,
+    variation=nothing,
     eval_context=nothing,
     surrogate_state::Union{Nothing,SurrogateState,RefinementOnlyState}=nothing,
     selection_context=nothing,
@@ -219,6 +220,7 @@ function reg_evol_cycle(
         traced_steps,
         surrogate_state,
         rng,
+        variation,
     )
     wrapped_step = build_mutation_step(mutation_wrappers, base_step)
 
@@ -283,7 +285,7 @@ function reg_evol_cycle(
 
             should_replace || continue
 
-        else # Crossover
+        else
             allstar1 = best_of_sample(
                 pop,
                 options;

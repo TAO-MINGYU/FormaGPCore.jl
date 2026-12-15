@@ -71,8 +71,6 @@ struct AdaptiveMutationWeightsPlugin <: AbstractPlugin
     end
 end
 
-# The annotation keeps the forward-declared factory type-stable across
-# module boundaries.
 default_adaptive_mutation_weights_plugin()::AdaptiveMutationWeightsPlugin = AdaptiveMutationWeightsPlugin()
 
 """
@@ -89,9 +87,9 @@ Extend by dispatch:
 SymbolicRegression.AdaptiveMutationWeightsModule.skip_in_adaptive_weights(::MyMutation) = true
 ```
 """
-skip_in_adaptive_weights(::AbstractMutation) = false  # COV_EXCL_LINE
-skip_in_adaptive_weights(::SimplifyMutation) = true  # COV_EXCL_LINE
-skip_in_adaptive_weights(::DoNothingMutation) = true  # COV_EXCL_LINE
+skip_in_adaptive_weights(::AbstractMutation) = false
+skip_in_adaptive_weights(::SimplifyMutation) = true
+skip_in_adaptive_weights(::DoNothingMutation) = true
 
 """
     AdaptiveMutationWeightsState
@@ -171,9 +169,6 @@ function condition_mutation_weights!(
 )
     mutations = options.mutations
     if hasproperty(options, :profile_search_controls)
-        # Zero padding keeps profile-local operation indices compatible with
-        # worker states. Disabled operations must not affect another profile's
-        # adaptation normalization merely because a sibling enabled them.
         for i in eachindex(mutations)
             mutation, weight = mutations[i]
             s.active[i] = !skip_in_adaptive_weights(mutation) && weight > 0
@@ -196,4 +191,4 @@ function condition_mutation_weights!(
     return nothing
 end
 
-end  # module AdaptiveMutationWeightsModule
+end

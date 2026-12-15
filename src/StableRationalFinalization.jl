@@ -8,8 +8,6 @@ import ..DimensionalAnalysisModule as DA
 using ..CoreModule: dimension_policy
 
 const Coefficient = Rational{BigInt}
-# Keys are sorted vectors that are never mutated after insertion. Their concrete
-# runtime type avoids specializing dictionary keys on AST/monomial topology.
 const Polynomial = Dict{Vector{Int},Coefficient}
 struct UnsupportedRationalRepair <: Exception end
 
@@ -280,8 +278,6 @@ function repair_branch(branch::N,options,budget,::Type{T}) where {N,T}
     denominator=polynomial(denominator_node,options,work)
     isempty(denominator) && throw(UnsupportedRationalRepair())
     all(isempty,keys(denominator)) && throw(UnsupportedRationalRepair())
-    # Even atoms cancelled symbolically inside the original denominator remain
-    # physically evaluated because that exact denominator subtree is retained.
     denominator_atoms=length(work.atoms)
     numerator,power=rational_pair(branch,denominator,denominator_key,options,work)
     power==1 || throw(UnsupportedRationalRepair())

@@ -12,6 +12,27 @@ using ..InterfaceDynamicExpressionsModule: format_dimensions
 using Printf: @sprintf
 
 """
+    frontier_risk_index(losses, sizes, n; explore=false)
+
+Choose a member of the near-optimal training MSE frontier by penalized
+log loss. Tree complexity proxies model flexibility. The penalty per node
+shrinks with sample count. Migration uses a lighter penalty to retain
+exploratory material. Return nothing for a numerical zero or a
+frontier without competition, leaving the usual score rule in effect.
+"""
+function frontier_risk_index(losses, sizes, n; explore=false)
+    n > 0 && length(losses) >= 2 || return nothing
+    low, high = extrema(losses)
+    isfinite(high) && low > sqrt(eps(Float64)) * high || return nothing
+    limit = 1.5 * low
+    count(<=(limit),losses) > 1 || return nothing
+    penalty = explore ? 2.0 : max(2.0,log(n))
+    return argmin(eachindex(losses,sizes)) do i
+        losses[i] <= limit ? log(losses[i] / low) + penalty * sizes[i] / n : Inf
+    end
+end
+
+"""
     HallOfFame{T<:DATA_TYPE,L<:LOSS_TYPE,N<:AbstractExpression{T},PM<:AbstractPopMember{T,L,N}}
 
 List of the best members seen all time in `.members`, with `.members[c]` being
@@ -28,7 +49,7 @@ struct HallOfFame{
     T<:DATA_TYPE,L<:LOSS_TYPE,N<:AbstractExpression{T},PM<:AbstractPopMember{T,L,N}
 }
     members::Array{PM,1}
-    exists::Array{Bool,1} #Whether it has been set
+    exists::Array{Bool,1}
 end
 function Base.show(
     io::IO, mime::MIME"text/plain", hof::HallOfFame{T,L,N,PM}
@@ -75,13 +96,12 @@ function HallOfFame(
     base_tree = create_expression(init_value(T), options, dataset)
     PM = options.popmember_type
 
-    # Create a prototype member to get the concrete type
     prototype = PM(
         copy(base_tree),
         L(0),
         L(Inf),
         options,
-        1;  # complexity
+        1;
         parent=-1,
         deterministic=options.deterministic,
     )
@@ -98,7 +118,7 @@ function HallOfFame(
                     L(0),
                     L(Inf),
                     options,
-                    1;  # complexity
+                    1;
                     parent=-1,
                     deterministic=options.deterministic,
                 )
@@ -140,8 +160,6 @@ function _update_hall_of_fame_unchecked!(
     hall_of_fame::HallOfFame, member::AbstractPopMember, size::Int
 )
     0 < size <= lastindex(hall_of_fame.exists) || return nothing
-    # Adding parsimony can round distinct tiny losses to the same cost. Keep
-    # genuine native-loss improvements at equal complexity in that case.
     if !hall_of_fame.exists[size] || member.cost < hall_of_fame.members[size].cost ||
        (member.cost == hall_of_fame.members[size].cost &&
         member.loss < hall_of_fame.members[size].loss)
@@ -190,19 +208,9 @@ end
     calculate_pareto_frontier(hallOfFame::HallOfFame{T,L,P}) where {T<:DATA_TYPE,L<:LOSS_TYPE}
 """
 function calculate_pareto_frontier(hallOfFame::HallOfFame{T,L,N,PM}) where {T,L,N,PM}
-    # TODO - remove dataset from args.
-    # Dominating pareto curve - must be better than all simpler equations
     dominating = PM[]
-    # A member dominates the frontier exactly when its loss is smaller than
-    # every existing simpler member.  Keep the smallest non-NaN loss seen so
-    # far instead of rescanning all simpler complexities for every member.
-    # `NaN` deliberately follows the historical comparison semantics: it
-    # cannot satisfy `loss >= simpler_loss`, and therefore neither blocks a
-    # later member nor prevents itself from being reported.
     sizehint!(dominating, count(hallOfFame.exists))
     have_prior_loss = false
-    # Avoid requiring an otherwise unrelated `zero(::Type{L})` method for
-    # custom real-valued loss types; the first existing member initializes it.
     prior_min_loss = nothing
     for size in eachindex(hallOfFame.members)
         if !hallOfFame.exists[size]
@@ -215,8 +223,6 @@ function calculate_pareto_frontier(hallOfFame::HallOfFame{T,L,N,PM}) where {T,L,
         if betterThanAllSmaller
             push!(dominating, copy(member))
         end
-        # A NaN comparison is false in the original nested loop, so NaN losses
-        # must not enter the running minimum used by subsequent members.
         if !member_is_nan && (!have_prior_loss || member_loss < prior_min_loss)
             prior_min_loss = member_loss
             have_prior_loss = true
@@ -297,9 +303,6 @@ function wrap_equation_string(eqn_string, left_cols_width, terminal_width)
     for piece in forced_split_eqn
         subpieces = split_string(piece, equation_width)
         for (i, subpiece) in enumerate(subpieces)
-            # We don't need dots on the last subpiece, since it
-            # is either the last row of the entire string, or it has
-            # an explicit newline in it!
             requires_dots = i < length(subpieces)
             print(buffer, ' '^(print_pad * left_cols_width))
             print(buffer, subpiece)
@@ -316,7 +319,6 @@ end
 function format_hall_of_fame(hof::HallOfFame{T,L}, options) where {T,L}
     dominating = calculate_pareto_frontier(hof)
 
-    # Only check for negative losses if using logarithmic scaling
     options.loss_scale == :log && for member in dominating
         if member.loss < 0.0
             throw(
@@ -373,6 +375,5 @@ function format_hall_of_fame(hof::AbstractVector{<:HallOfFame}, options)
         complexities=[out.complexities for out in outs],
     )
 end
-# TODO: Re-use this in `string_dominating_pareto_curve`
 
 end

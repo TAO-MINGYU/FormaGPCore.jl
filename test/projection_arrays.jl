@@ -135,7 +135,6 @@ end
         @test isequal(f.dataset.weights,w_before)
         @test rand(UInt64,4)==rand(rng_before,UInt64,4)
         @test f.old.ledger.scalar_loss_calls==f.new.ledger.scalar_loss_calls==0
-        # A separate optimizer owns distinct arrays and SVD factors.
         other,other_svd=CO._ProjectionArrayCache(),CO._ProjectionSVDCache()
         previous=copy(owner.arrays.design)
         @test projection_array_call(f,f.parameters,other,other_svd)!==nothing
@@ -162,7 +161,6 @@ end
         @test first(CO.get_search_parameters(f.tree,f.options))==bad
         @test projection_array_call(f,f.parameters,owner,svd_cache)!==nothing
         original_owner=owner.arrays
-        # Mutable target and weight content is refreshed at the original point.
         f.dataset.y .+= T(0.3)
         weighted && (f.dataset.weights[3]=T(9))
         expected=projection_array_call(f,f.parameters;evaluator=f.old)
@@ -185,7 +183,6 @@ end
         native_bytes=allocated_projection(f,f.parameters,nothing,nothing)
         cached_bytes=allocated_projection(f,f.parameters,owner,svd_cache)
         @test cached_bytes<native_bytes
-        # The owner can change shape/weight mode without stale buffers.
         other=projection_array_fixture(T,"0.7*x1/(0.4+x1)+0.2*x2+0.1";weighted=!weighted,n=32)
         expected=projection_array_call(other,other.parameters;evaluator=other.old)
         actual=projection_array_call(other,other.parameters,owner,svd_cache)

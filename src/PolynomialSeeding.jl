@@ -141,8 +141,6 @@ function _polynomial_seed_tree(
     end
     consider(_expanded_polynomial(node, raw, sparse_terms, add, multiply))
 
-    # Put each used variable first once. A shared factor can shrink the tree
-    # enough to fit maxsize, while the expanded form may have a shallower depth.
     features = sort!(unique(vcat(sparse_terms...)))
     powers = [count(==(feature), term) for term in sparse_terms, feature in 1:dataset.nfeatures]
     for shift in 0:(length(features) - 1)
@@ -187,14 +185,12 @@ function sparse_rational_seed(dataset::Dataset{T}, options::AbstractOptions) whe
         B = view(basis, 1:nfit, :)
         target = view(y, 1:nfit)
         design = hcat(B, -target .* view(B, :, 2:nterms))
-        # One fit-row pass for each implicit system attempted.
         evaluations += nfit / dataset.n
         fit = _full_rank_fit(design)
         fit === nothing && continue
         coefficients = fit \ target
         cutoff = max(1e-12, 8 * eps(T)) * maximum(abs, coefficients)
         support = findall(c -> abs(c) > cutoff, coefficients)
-        # Existing sparse-polynomial seeds admit at most eight learned terms.
         0 < length(support) <= 8 || continue
         nnum = count(<=(nterms), support)
         0 < nnum < length(support) || continue

@@ -45,7 +45,6 @@ end
     @test member.loss < 1e-8
     @test EP.exponent_signature(member.tree, options) == signature
 
-    # A power in the fixed combiner uses the enriched template operator table.
     leaf = ComposableExpression(Node(Float64; feature=1); operators=options.operators, variable_names=["x"])
     combined_structure = TemplateStructure{(:f,), (:p,)}(
         ((; f), (; p), (x,)) -> p[2] * f(x)^p[1] + p[3];
@@ -257,8 +256,6 @@ end
     @test all(m -> EP.check_exponents(m.tree, options), result.hall_of_fame.members[result.hall_of_fame.exists])
 end
 
-# An integration can expose reordered/opaque parameter handles. The optimizer
-# must use its setter and preserve the exponent through that public hook.
 struct HookOptions{O} <: SR.AbstractOptions
     base::O
 end
@@ -297,8 +294,6 @@ end
             data = Dataset(X, vec(X).^T(exponent);
                 X_dimensions=[[1,0,0,0,0,0,0]], y_dimensions=[Float64(exponent),0,0,0,0,0,0])
             tree = Node(; op=3, children=(Node(T; feature=1), Node(; val=T(exponent))))
-            # Unrestricted Float32 thirds retain their actual floating value;
-            # the finite rational policy can recover exact dimensional identity.
             if restricted || T === Float64 || exponent == 2
                 @test SR.infer_dimension_static(tree, data, options).valid
             end

@@ -1,5 +1,3 @@
-# Selection regressions use actual members, loss evaluation and evolution,
-# alongside an independent small-matrix reference.
 using Statistics: median
 using DynamicExpressions: set_child!
 import Random
@@ -96,7 +94,6 @@ end
             context = PS.make_parent_selection_context(data,opts;rng=MersenneTwister(seed))
             @test PS.epsilon_lexicase_parent(members,data,opts;plugin_states=states,context) === members[1]
         end
-        # Isolate zero cost / negative cost arithmetic from the additive model-complexity term.
         members[1].cost, members[2].cost = nll ? (T(-1.38),T(-1.25)) : (zero(T),T(0.0025))
         @test SR.PopulationModule._best_of_sample(members,opts;plugin_states=states) === members[1]
     end
@@ -124,7 +121,6 @@ lexicase_counted_identity(x) = (lexicase_operator_calls[] += 1; x)
     select()
     @test lexicase_operator_calls[] == 27*64
     @test context.num_evals == 27
-    # Identity remains the same while node content changes.
     node = SR.get_tree(members[1].tree)
     set_child!(node,Node(Float64;feature=2),1)
     select()
@@ -138,8 +134,6 @@ lexicase_counted_identity(x) = (lexicase_operator_calls[] += 1; x)
     @test !haskey(context.case_losses,old)
     @test length(context.case_losses) == 27
     @test_throws ArgumentError PS.prepare_parent_selection!(context,members,Options(default_plugins=()))
-    # Two actual cycles share this cache; their reported selection work is
-    # checked against an independent per-observation operator callback.
     pop = Population(members)
     for seed in (115,116)
         before = lexicase_operator_calls[]
@@ -154,7 +148,6 @@ lexicase_counted_identity(x) = (lexicase_operator_calls[] += 1; x)
         options=opts,trace=nothing,plugin_states=(),rng=MersenneTwister(118))
     @test reported == lexicase_operator_calls[]/64
     @test 27 <= reported <= 27 + 2*5
-    # A SubDataset must use only its actual cases, including uncertainty slices.
     sub = SR.CoreModule.batch(data,[2,7,9,20])
     subcontext = PS.make_parent_selection_context(sub,opts;rng=MersenneTwister(117))
     before = lexicase_operator_calls[]
@@ -197,8 +190,6 @@ end
 @testset "Concrete supervised case loss values and indexed weights" begin
     SR = FormaGPCore.SymbolicRegression
     LF = SR.LossFunctionsModule.LossFunctions
-    # Hand-computed losses for residuals [-1, 0, 1, 3], with weights
-    # [1/4, 1, 0, 2]. Include a nonquadratic and a piecewise loss.
     cases = (
         (LF.L2DistLoss(), [1.0, 0.0, 1.0, 9.0], [0.25, 0.0, 0.0, 18.0]),
         (LF.L1DistLoss(), [1.0, 0.0, 1.0, 3.0], [0.25, 0.0, 0.0, 6.0]),
@@ -221,8 +212,6 @@ end
             @test isequal(SR.LossFunctionsModule.eval_case_losses(tree, subset, options; weighted=false), L.(raw[[4, 2]]))
         end
     end
-    # Rounding before multiplication is observable for Float32 loss values
-    # with Float64 data/weights. Converting only the product is one ULP lower.
     edge = 1.00000006
     data = SR.Dataset(reshape([edge, -edge, 0.0], 1, :), zeros(3), Float32;
         weights=[edge, edge, 0.0])

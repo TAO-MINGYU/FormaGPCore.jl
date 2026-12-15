@@ -3,7 +3,6 @@ module MutationAffinityModule
 using Random: AbstractRNG
 using ..OperatorsModule: plus, sub, mult
 
-# Match actual functions, not names: a custom function named `sin` is not Base.sin.
 function same_operator_family(a, b, degree::Integer)
     if degree == 2
         additive = (a === (+) || a === plus || a === (-) || a === sub) &&
@@ -62,8 +61,6 @@ function sample_affinity_target(rng::AbstractRNG, targets, weights, exploration:
     maxweight = maximum(weights)
     maxweight <= 0 && return targets[rand(rng, eachindex(targets))]
 
-    # Keep the original max-scaling for overflow safety, but accumulate in place
-    # to avoid allocating scaled/probability vectors on every mutation.
     scaled_total = zero(Float64)
     @inbounds for weight in weights
         scaled_total += weight / maxweight

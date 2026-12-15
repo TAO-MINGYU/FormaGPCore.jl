@@ -9,8 +9,6 @@ using Serialization: serialize,deserialize
     sources=[SR.random_migration_source(base,1;rng) for _ in 1:6000]
     @test all(i->i in 2:10,sources)
     @test 0.56 < count(i->i in (2,3),sources)/length(sources) < 0.64
-    # The channel ratio, not the number of populations in each group, sets the
-    # default probability. Extreme finite weights must not overflow their sum.
     huge=SR.with_profile_migration(base;migration_intra_profile_weight=1e308,migration_inter_profile_weight=1e308)
     rng=MersenneTwister(1902)
     @test 0.46 < count(_->SR.random_migration_source(huge,1;rng) in (2,3),1:6000)/6000 < 0.54

@@ -1,6 +1,5 @@
 module SymbolicRegression
 
-# Types
 export Population,
     PopMember,
     SurrogateState,
@@ -72,7 +71,6 @@ export Population,
     MultitargetSRRegressor,
     SRLogger,
 
-    #Functions:
     equation_search,
     finalize_search,
     parent_selection_diagnostic,
@@ -126,7 +124,6 @@ export Population,
     add_final_refinement_term!,
     add_final_refinement_string!,
 
-    #Operators
     plus,
     sub,
     mult,
@@ -150,7 +147,6 @@ export Population,
     logical_or,
     logical_and,
 
-    # special operators
     gamma,
     erf,
     erfc,
@@ -256,11 +252,7 @@ using Compat: @compat, Fix
     )
 )
 #! format: on
-# ^ We can add new functions here based on requests from users.
-# However, I don't want to add many functions without knowing what
-# users will actually want to overload.
 
-# https://discourse.julialang.org/t/how-to-find-out-the-version-of-a-package-from-its-module/37755/15
 const PACKAGE_VERSION = try
     root = pkgdir(@__MODULE__)
     if root == String
@@ -300,6 +292,7 @@ using DispatchDoctor: @stable, @unstable
     include("HallOfFame.jl")
     include("Tracing.jl")
     include("ExpressionBuilder.jl")
+    include("SemanticVariationModule.jl")
     include("Mutate.jl")
     include("Crossover.jl")
     include("RegularizedEvolution.jl")
@@ -320,9 +313,6 @@ using DispatchDoctor: @stable, @unstable
     __dispatch_doctor_unsable_test() = Val(rand(1:10))
 end
 
-# Final refinement is an opt-in master-side pass. Keep it outside the
-# DispatchDoctor include block so its bounded, dynamic proposal loop does not
-# affect the compilation of the ordinary worker path.
 include("FinalRefinement.jl")
 include("StableAffineFinalization.jl")
 include("StableRationalFinalization.jl")
@@ -514,7 +504,8 @@ using .FinalRefinementModule:
     add_final_refinement_string!
 using .CoreModule.UtilsModule: get_birth_order
 using .PopulationModule: Population, best_sub_pop, best_of_sample
-using .HallOfFameModule:
+using .SemanticVariationModule: noise_risk_index, noise_risk_complexity, noise_recommendation
+using .HallOfFameModule: frontier_risk_index,
     HallOfFame,
     calculate_pareto_frontier,
     string_dominating_pareto_curve,
@@ -752,7 +743,6 @@ function equation_search(
     final_refinement_library=nothing,
     validation_dataset=nothing,
     v_dim_out::Val{DIM_OUT}=Val(nothing),
-    # Deprecated:
     multithreaded=nothing,
 ) where {T<:DATA_TYPE,L,DIM_OUT}
     if multithreaded !== nothing
@@ -880,7 +870,6 @@ function equation_search(
         )
     )
 
-    # Underscores here mean that we have mutated the variable
     return _equation_search(
         datasets,
         _runtime_options,
@@ -924,8 +913,6 @@ end
 ) where {D<:Dataset}
     search_started_ns = time_ns()
     statistics = return_statistics ? SearchStatisticsObserver(length(datasets), options.populations) : nothing
-    # Saved states contain no stream counters. Each invocation, including warm
-    # continuation, starts local event indices at zero independently of tracing.
     progression = SearchProgression(length(datasets), options.populations)
     phase_started = _statistics_start(statistics)
     for dataset in datasets
@@ -998,8 +985,6 @@ end
 function _validate_options(
     datasets::Vector{D}, ropt::AbstractRuntimeOptions, options::AbstractOptions
 ) where {T,L,D<:Dataset{T,L}}
-    # Deserialization bypasses the Options keyword constructor. Validate even
-    # with runtests=false, before creating workers or mutating search state.
     CoreModule.validate_survival_strategy(options.survival_strategy)
     example_dataset = first(datasets)
     nout = length(datasets)
@@ -1100,7 +1085,6 @@ end
 
         worker_output = Vector{WorkerOutputType}[WorkerOutputType[] for j in 1:nout]
         tasks = [Task[] for j in 1:nout]
-        # Set up a channel to send finished populations back to head node
         channels = [[ChannelType(1) for i in 1:(options.populations)] for j in 1:nout]
         (procs, we_created_procs) = if ropt.parallelism == :multiprocessing
             configure_workers(;
@@ -1123,20 +1107,14 @@ end
             Int[], false
         end
         worker_assignment = WorkerAssignments()
-        # Randomly order which order to check populations:
-        # This is done so that we do work on all nout equally.
         task_order = [(j, i) for j in 1:nout for i in 1:(options.populations)]
         shuffle!(_search_rng(options, 0, 0, 0, 6), task_order)
 
         last_pops = init_dummy_pops(options.populations, datasets, options)
-        # A source is unavailable until it publishes real candidates. Random dummy
-        # populations are only type/storage prototypes, not migration donors.
         best_sub_pops = [
             [Population(eltype(pop.members)[]) for pop in output_pops]
             for output_pops in last_pops
         ]
-        # Records the number of evaluations:
-        # Real numbers indicate use of batching.
         num_evals = [[0.0 for i in 1:(options.populations)] for j in 1:nout]
 
         halls_of_fame = Vector{HallOfFameType}(undef, nout)
@@ -1225,8 +1203,6 @@ function _initialize_search!(
             state.halls_of_fame[j] = HallOfFame(options, datasets[j])
         end
     else
-        # Recompute losses for the hall of fame, in
-        # case the dataset changed:
         for j in eachindex(init_hall_of_fame, datasets, state.halls_of_fame)
             hof = strip_metadata(init_hall_of_fame[j], options, datasets[j])
             for member in hof.members[hof.exists]
@@ -1359,7 +1335,6 @@ function _initialize_search!(
                     alternates=initialization_alternates, deadline_ns=projection_deadline)
             evaluations += projection_evaluations
         end
-        # This proposal was scored on the head, independently of worker results.
         state.num_evals[1][1] += evaluations
         if initialization_seed !== nothing
             update_hall_of_fame!(only(state.halls_of_fame), initialization_seed, dataset, options)
@@ -1389,7 +1364,6 @@ function _initialize_search!(
             _population_options = profiled_options(options, _population_index)
             if saved_pop !== nothing && length(saved_pop.members) == options.population_size
                 _saved_pop = strip_metadata(saved_pop, options, _dataset)
-                ## Update losses:
                 for member in _saved_pop.members
                     if hasproperty(_population_options, :allowed_features) && _population_options.allowed_features !== nothing
                         check_constraints(member.tree, _dataset, _population_options, options.maxsize) ||
@@ -1457,7 +1431,6 @@ function _initialize_search!(
                     parallelism = ropt.parallelism,
                     worker_idx = worker_idx
                 )
-                # This involves population_size evaluations, on the full dataset:
             end
         end
         push!(state.worker_output[j], new_pop)
@@ -1473,8 +1446,6 @@ function _initialize_search!(
                 o = profiled_options(options, i)
                 name = hasproperty(o, :profile) ? string(o.profile.name) : "default"
                 name == report["profile"] || continue
-                # Retrieve the immutable initialization receipt from the worker;
-                # reporting never reruns selection, birth updates, or tail repairs.
                 entry = extract_from_worker(state.worker_output[j][i], eltype(eltype(state.last_pops)),
                     typeof(state.halls_of_fame[j]), typeof(state.trace_prototype),
                     eltype(eltype(state.worker_plugin_states)))[6]
@@ -1511,7 +1482,6 @@ function _preserve_loaded_state!(
     options::AbstractOptions,
 ) where {T,L,N}
     nout = length(state.worker_output)
-    # Get the prototype to extract types
     PopType = eltype(eltype(state.last_pops))
     PM = popmember_type(PopType)
     HallType = HallOfFame{T,L,N,PM}
@@ -1541,7 +1511,6 @@ function _record_surrogate_report!(
         throw(ArgumentError("worker returned an invalid surrogate report"))
     report.output == output ||
         throw(ArgumentError("surrogate report output does not match worker slot"))
-    # Exact-only reports carry counters but no observations to publish.
     haskey(report.diagnostics, :refinement_saved_evals) && return nothing
     pending_by_iteration = state.surrogate_round_reports[output]
     pending = get!(pending_by_iteration, report.iteration) do
@@ -1566,14 +1535,8 @@ end
 function _serial_initial_loss_stop!(state, ropt, options, statistics, started_at)
     ropt.parallelism === :serial || return false
     options.early_stop_condition === nothing && return false
-    # Do not invoke user callbacks against a partially populated output set.
     all(hof -> any(hof.exists), state.halls_of_fame) || return false
     check_for_loss_threshold(state.halls_of_fame, options) || return false
-    # Completed serial results remain unreceived, as in other pending initial
-    # checkpoints. Preserve their known HOF without fabricating received cycles,
-    # plugin feedback, migration donors or complete physical-work accounting.
-    # Retain eager secondary predicates at this stopping barrier. Timeout is
-    # relative to initial-search entry; max_evals retains received bookkeeping.
     flags = (
         true,
         check_for_user_quit(state.stdin_reader),
@@ -1599,8 +1562,6 @@ function _warmup_search!(
     end
 
     nout = length(datasets)
-    # Guesses and restored members already have full-data native scores.
-    # Publish them before the potentially long serial initial population pass.
     if options.save_to_file
         for j in 1:nout
             hof = state.halls_of_fame[j]
@@ -1612,8 +1573,6 @@ function _warmup_search!(
         options.early_stop_condition !== nothing
     initial_started_at = serial_loss_checks ? time() : 0.0
     if serial_loss_checks
-        # A stop can precede any initial dispatch. Keep independent initialized
-        # populations for every output/island, including all unstarted slots.
         _preserve_loaded_state!(state, ropt, options)
         _serial_initial_loss_stop!(state, ropt, options, statistics, initial_started_at) &&
             return true
@@ -1639,12 +1598,7 @@ function _warmup_search!(
             TraceStateType,
             eltype(eltype(state.worker_plugin_states)),
         )
-        # Keep a valid checkpoint even if stopping leaves this first dispatch
-        # unreceived. Workers mutate their input, so retain an independent copy.
-        # Received results still replace it in the main loop; this does not
-        # publish migration donors or count unreceived work as received.
         state.last_pops[j][i] = copy(in_pop)
-        # Capture only the worker input, not SearchState (which owns Tasks/channels).
         surrogate_snapshot = state.surrogate_snapshots[j]
         iteration = _search_iteration(progression, j, i)
         _statistics_submitted!(statistics, j, i, true)
@@ -1674,11 +1628,6 @@ function _warmup_search!(
         )
         state.worker_output[j][i] = updated_pop
         if ropt.parallelism === :serial
-            # Serial dispatch has already finished. Its population and best
-            # examples were replayed on the full dataset by _dispatch_s_r_cycle.
-            # Keep this known frontier even when a deadline interrupts later
-            # initial populations; native evaluation accounting still happens
-            # exactly once when the main loop receives this output.
             cur_pop, best_seen = updated_pop[1], updated_pop[2]
             hof = state.halls_of_fame[j]
             update_hall_of_fame!(hof, cur_pop.members, dataset, options)
@@ -1705,9 +1654,6 @@ function _publish_completed_serial_frontier!(
 )
     cur_pop, best_seen = completed_output[1], completed_output[2]
     hof = state.halls_of_fame[output]
-    # These scores already include dispatch finalization/full-data replay.
-    # Keep unusable scores out of this new publication boundary; the existing
-    # initial/receive archival policies remain unchanged.
     for members in (cur_pop.members, best_seen.members[best_seen.exists]), member in members
         isfinite(member.loss) && isfinite(member.cost) || continue
         update_hall_of_fame!(hof, member, dataset, options)
@@ -1734,7 +1680,6 @@ function _main_search_loop!(
 
     start_time = time()
     progress_bar = if ropt.progress
-        #TODO: need to iterate this on the max cycles remaining!
         WrappedProgressBar(
             ropt.niterations * nout, ropt.niterations; barlen=options.terminal_width
         )
@@ -1745,21 +1690,18 @@ function _main_search_loop!(
     last_print_time = time()
     last_speed_recording_time = time()
     num_evals_last = sum(sum, state.num_evals)
-    num_evals_since_last = sum(sum, state.num_evals) - num_evals_last  # i.e., start at 0
+    num_evals_since_last = sum(sum, state.num_evals) - num_evals_last
     print_every_n_seconds = 5
     equation_speed = Float32[]
 
     if ropt.parallelism in (:multiprocessing, :multithreading)
         for j in 1:nout, i in 1:(options.populations)
-            # Start listening for each population to finish:
             t = @filtered_async put!(state.channels[j][i], fetch(state.worker_output[j][i]))
             push!(state.tasks[j], t)
         end
     end
     kappa = 0
     resource_monitor = ResourceMonitor(;
-        # Storing n times as many monitoring intervals as populations seems like it will
-        # help get accurate resource estimates:
         max_recordings=(options.populations * 100 * nout),
         start_reporting_at=(options.populations * 3 * nout),
         window_size=(options.populations * 2 * nout),
@@ -1769,7 +1711,6 @@ function _main_search_loop!(
         if kappa > options.populations * nout
             kappa = 1
         end
-        # nout, populations:
         j, i = state.task_order[kappa]
 
         if ropt.parallelism in (:multiprocessing, :multithreading)
@@ -1778,7 +1719,6 @@ function _main_search_loop!(
                 error("Task failed for population")
             end
         end
-        # Non-blocking check if a population is ready:
         population_ready = if ropt.parallelism in (:multiprocessing, :multithreading)
             isready(state.channels[j][i])
         else
@@ -1786,11 +1726,8 @@ function _main_search_loop!(
         end
         record_channel_state!(resource_monitor, population_ready)
 
-        # Don't start more if this output has finished its cycles:
-        # TODO - this might skip extra cycles?
         population_ready &= (state.cycles_remaining[j] > 0)
         if population_ready
-            # Take the fetch operation from the channel since its ready
             (cur_pop, best_seen, cur_trace, cur_num_evals, returned_plugin_states, surrogate_report) =
                 if ropt.parallelism in
                     (
@@ -1807,8 +1744,6 @@ function _main_search_loop!(
                     typeof(state.trace_prototype),
                     eltype(eltype(state.worker_plugin_states)),
                 }
-            # Each slot has one in-flight result. Advance only after extraction,
-            # never while polling or for unreceived/cancelled work.
             completed_iteration = _complete_search_iteration!(progression, j, i)
             _statistics_received!(statistics, j, i)
             state.last_pops[j][i] = copy(cur_pop)
@@ -1832,24 +1767,18 @@ function _main_search_loop!(
                     halls_of_fame=deepcopy(state.halls_of_fame),
                     populations=deepcopy(state.last_pops)))
 
-            # Dominating pareto curve - must be better than all simpler equations
             dominating = calculate_pareto_frontier(state.halls_of_fame[j])
 
             if options.save_to_file
                 save_to_file(dominating, nout, j, dataset, options, ropt)
             end
 
-            # Update plugin state (e.g. parsimony frequency table) from the
-            # population the worker actually produced, before migration mixes
-            # in pareto/seed/best-of-each members from outside this cycle.
             strictmap(options.plugins, state.plugin_states[j]) do plugin, pstate
                 return on_generation_end!(
                     pstate, plugin, state, dataset, options, ropt, cur_pop
                 )
             end
 
-            ###################################################################
-            # Migration #######################################################
             if options.migration
                 migration_rng = _search_rng(options, j, i, completed_iteration, 3)
                 source = random_migration_source(options, i; rng=migration_rng)
@@ -1875,6 +1804,15 @@ function _main_search_loop!(
                 hof_candidates = compatible_migration_candidates(
                     dominating, destination_profile
                 )
+                if completed_iteration % 3 == 0 && length(hof_candidates) > 1 &&
+                    PopulationSeedingModule._ordinary_seed_problem(dataset, options)
+                    idx = frontier_risk_index(
+                        [m.loss for m in hof_candidates],
+                        [compute_complexity(m,options) for m in hof_candidates],
+                        dataset.n; explore=true,
+                    )
+                    idx === nothing || (hof_candidates = hof_candidates[idx:idx])
+                end
                 if !isempty(hof_candidates)
                     migrate!(
                         hof_candidates => cur_pop,
@@ -1893,7 +1831,6 @@ function _main_search_loop!(
                     rng=migration_rng,
                 )
             end
-            ###################################################################
 
             state.cycles_remaining[j] -= 1
             if state.cycles_remaining[j] > 0
@@ -1923,8 +1860,6 @@ function _main_search_loop!(
         end
         yield()
 
-        ################################################################
-        ## Search statistics
         elapsed_since_speed_recording = time() - last_speed_recording_time
         if elapsed_since_speed_recording > 1.0
             num_evals_since_last, num_evals_last = let s = sum(sum, state.num_evals)
@@ -1932,22 +1867,17 @@ function _main_search_loop!(
             end
             current_speed = num_evals_since_last / elapsed_since_speed_recording
             push!(equation_speed, current_speed)
-            average_over_m_measurements = 20 # 20 second running average
+            average_over_m_measurements = 20
             if length(equation_speed) > average_over_m_measurements
                 deleteat!(equation_speed, 1)
             end
             last_speed_recording_time = time()
         end
-        ################################################################
 
-        ################################################################
-        ## Printing code
         elapsed = time() - last_print_time
-        # Update if time has passed
         if elapsed > print_every_n_seconds
             if ropt.verbosity > 0 && !ropt.progress && length(equation_speed) > 0
 
-                # Dominating pareto curve - must be better than all simpler equations
                 head_node_occupation = estimate_work_fraction(resource_monitor)
                 total_cycles = ropt.niterations * options.populations
                 print_search_state(
@@ -1964,10 +1894,7 @@ function _main_search_loop!(
             end
             last_print_time = time()
         end
-        ################################################################
 
-        ################################################################
-        ## Early stopping code
         stop_flags = (
             check_for_loss_threshold(state.halls_of_fame, options),
             check_for_user_quit(state.stdin_reader),
@@ -1978,12 +1905,6 @@ function _main_search_loop!(
             _statistics_stop!(statistics, stop_flags)
             break
         end
-        # Stop before starting work whose result cannot be received. All
-        # initialized islands and their serial frontiers remain intact.
-        # Use the cycle-local cur_maxsize captured before the progress update.
-        # Other populations already own up to populations - 1 pending
-        # results. Drain those when they cover the remaining iteration
-        # budget instead of evolving results that cannot be received.
         if population_ready && state.cycles_remaining[j] >= options.populations
             worker_idx = assign_next_worker!(
                 state.worker_assignment;
@@ -2033,7 +1954,6 @@ function _main_search_loop!(
                 )
             end
         end
-        ################################################################
     end
     if !isnothing(progress_bar)
         finish!(progress_bar)
@@ -2146,7 +2066,6 @@ function _tear_down!(
             if finished
                 rmprocs(state.procs)
             else
-                # Preserve the wait/hook error if process removal also fails.
                 try
                     rmprocs(state.procs)
                 catch cleanup_error
@@ -2274,7 +2193,6 @@ function _info_dump(
 ) where {D<:Dataset}
     nout = length(state.halls_of_fame)
 
-    # Ensure files are saved even when niterations=0, regardless of verbosity
     if options.save_to_file
         for j in 1:nout
             hall_of_fame = state.halls_of_fame[j]
@@ -2334,10 +2252,8 @@ using .MLJInterfaceModule:
     predict,
     report
 
-# Hack to get static analysis to work from within tests:
 @ignore include("../test/runtests.jl")
 
-# TODO: Hack to force ConstructionBase version
 using ConstructionBase: ConstructionBase as _
 
 include("precompile.jl")
@@ -2347,4 +2263,4 @@ redirect_stdout(devnull) do
     end
 end
 
-end #module SR
+end

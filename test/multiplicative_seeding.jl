@@ -57,7 +57,6 @@ end
 
 @testset "Fresh search publishes and accounts for its one seed" begin
     X, y = data(Float64)
-    # Compare the published seed before algebraic finalization may rewrite it.
     opts = options(early_stop_condition=1e-24, should_simplify=false)
     seed, evaluations, _ = proposal(X, y, opts)
     search = SR.equation_search(

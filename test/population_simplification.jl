@@ -25,7 +25,6 @@
         @test reported == 1.0
     end
 
-    # Reassociation can worsen predictions even when it reduces complexity.
     options = make_options(; parsimony=0.0)
     rounded = SR.Dataset(dataset.X, [0.0, 2.0, 4.0])
     member = SR.PopMember(rounded,
@@ -40,7 +39,6 @@
     @test (member.cost, member.loss) == LF.eval_cost(rounded, member, options)
     @test reported == 1.0
 
-    # The same rewrite is accepted when its actual rounded predictions improve.
     member = SR.PopMember(dataset,
         parse_tree("(x1 + 1.0e16) + (-1.0e16)", options), options;
         deterministic=true)
@@ -52,7 +50,6 @@
     @test (member.cost, member.loss) == LF.eval_cost(dataset, member, options)
     @test reported == 1.0
 
-    # Unchanged expressions incur no extra truth calls or random draws.
     calls = Ref(0)
     objective = function (tree, data, opts)
         calls[] += 1
@@ -67,7 +64,7 @@
         calls[] = 0
         rng = MersenneTwister(5)
         reference_rng = copy(rng)
-        rand(reference_rng, 1) # Existing per-member optimization draw.
+        rand(reference_rng, 1)
         pop, reported = SI.optimize_and_simplify_population(dataset,
             SR.Population([member]), options, options.maxsize, nothing; rng)
         @test calls[] == expected_calls
@@ -76,7 +73,6 @@
         @test (member.cost, member.loss) == LF.eval_cost(dataset, member, options)
     end
 
-    # Constant optimization adds its own work to the simplification work.
     options = make_options(; loss_function=objective, parsimony=0.25,
         should_optimize_constants=true, optimizer_probability=1.0,
         optimizer_nrestarts=0)
@@ -95,7 +91,6 @@
     @test member.loss == optimized.loss
     @test (member.cost, member.loss) == LF.eval_cost(dataset, member, options)
 
-    # Existing batch replay already binds all final scores to full-data truth.
     options = make_options(; batching=true, batch_size=2, parsimony=0.25)
     member = SR.PopMember(dataset, parse_tree("x1 + 0.0", options), options;
         deterministic=true)
@@ -121,7 +116,6 @@ end
             @test sum(subset.weights) > 0
             @test SR.LossFunctionsModule.eval_loss(tree, subset, options) == 0.0
         end
-        # No extra RNG draws or changed sample for ordinary nonempty objectives.
         for weights in (nothing, ones(32)), seed in 1:8
             dataset = SR.Dataset(X, collect(1.0:32.0); weights)
             rng, reference = MersenneTwister(seed), MersenneTwister(seed)

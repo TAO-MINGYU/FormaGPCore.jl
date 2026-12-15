@@ -1,11 +1,8 @@
-# Express one normalized link around a sparse linear/quadratic phase.
 function _polynomial_link_tree(c, op, bias, gain, dataset::Dataset{T}, options,
     ops, primitive, ids, scales) where {T}
     cutoff = max(1e-11,8*eps(T)) * maximum(abs,c)
     support = findall(i -> abs(c[i+1]) > cutoff, eachindex(primitive))
     0 < length(support) <= 7 || return nothing
-    # A positive common phase factor is unidentifiable. Normalize a leading
-    # physical coefficient to unit magnitude and absorb the factor into y.
     leading = argmax(j -> (primitive[j][2] != 0, -j), support)
     a,b = primitive[leading]
     unit = abs(c[leading+1]) / scales[a] / (b == 0 ? 1 : scales[b])
@@ -49,7 +46,6 @@ function _polynomial_link_seed(P, y, dataset::Dataset{T}, options, ops, primitiv
         return member
     end
     if ops.sqrt !== nothing && work + fraction + hold_fraction + 1 <= remaining
-        # (y-h)^2 = Q(x). Fit y^2 on [B(x),y] to identify h and Q in one solve.
         inverse = _full_rank_fit(hcat(basis,y))
         work += fraction
         if inverse !== nothing
@@ -72,8 +68,6 @@ function _polynomial_link_seed(P, y, dataset::Dataset{T}, options, ops, primitiv
     work + fraction + hold_fraction + 1 <= remaining || return nothing, work
     inverse = _full_rank_fit(basis)
     inverse === nothing && return nothing, work
-    # If y = log(Q)/k, expm1(k*y)/k is polynomial. Use this finite limit
-    # near zero and evaluate each proposal on the original logarithmic scale.
     for direction in (-1,1)
         best_loss, best_k, best_c = Inf, 0.0, Float64[]
         function probe(s)

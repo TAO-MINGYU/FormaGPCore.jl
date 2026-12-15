@@ -1,6 +1,3 @@
-# Call-local thin-SVD storage for repeated partial-affine projections.
-# The real DGESDD call follows Julia LinearAlgebra/src/lapack.jl (MIT,
-# Julia contributors), including its BlasInt ABI and character-length argument.
 using LinearAlgebra: SVD, BlasInt, libblastrampoline
 using LinearAlgebra.BLAS: @blasfunc
 using LinearAlgebra.LAPACK: chklapackerror

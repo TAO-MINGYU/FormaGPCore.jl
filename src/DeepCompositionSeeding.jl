@@ -1,4 +1,3 @@
-# A good two-link profile supplies a starting inner phase for a third link.
 struct DeepCompositionShape
     inner::Tuple{Symbol,Symbol,Int,Int,Int}
     outer::Symbol

@@ -1,5 +1,3 @@
-# Profile a periodic readout with an affine carrier phase and a smooth periodic
-# phase displacement. The linear fit also accounts for a polynomial background.
 function _periodic_phase_profile(z,Q,y,p)
     carrier,depth,frequency,offset=p
     shifted=frequency.*z.+offset

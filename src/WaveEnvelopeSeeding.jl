@@ -1,5 +1,3 @@
-# Profile the low-degree background and both quadratures while fitting the phase
-# and envelope of a localized or damped oscillation on one input.
 function _wave_projection(z,z2,Q,y,p,pole_background=false)
     w,q,a,b,r=p
     denominator=1 .+ r.*z

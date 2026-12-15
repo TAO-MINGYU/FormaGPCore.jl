@@ -16,8 +16,6 @@
     for destination in (-1,0,7)
         @test_throws BoundsError SR.random_migration_source(options,destination)
     end
-    # Views used by AFE, local search controls and semantic configuration must
-    # all inherit the same group identity rather than widening the source pool.
     scoped = SR.with_feature_scope(options,[1,2],Dict(name=>trues(2) for name in names))
     controlled = SR.with_profile_search_controls(scoped,Dict(:a=>Dict(:alpha=>0.7));annealing=true,alpha=3.17)
     semantic = SR.with_semantic_backprop(controlled,Dict(:top_k=>0);variable_names=["x1","x2"])
@@ -55,7 +53,6 @@ end
     data = SR.Dataset(reshape(collect(1.0:16),1,:),zeros(16))
     member(value) = SR.PopMember(data,SR.create_expression(Float64(value),options,data),options;deterministic=true)
     sources = [SR.Population([member(i) for _ in 1:8]) for i in 1:4]
-    # A source that has not published a real population has an empty typed pool.
     pending = SR.Population(eltype(sources[1].members)[])
     @test pending.n == 0
     for policy in (:best_only,:best_plus_novelty)

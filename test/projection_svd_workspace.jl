@@ -28,7 +28,6 @@ end
             elseif family === :zero
                 fill!(raw, 0)
             end
-            # Native partial-affine designs are Float64 even for Float32 data.
             matrix = Float64.(raw)
             target = Float64.(randn(rng, T, n))
             if weighted
@@ -43,7 +42,6 @@ end
             @test isequal(actual.U, native.U)
             @test isequal(actual.S, native.S)
             @test isequal(actual.Vt, native.Vt)
-            # Rank-zero NaN output must retain the native outcome.
             @test isequal(actual \ target, native \ target)
             @test isequal(matrix, before)
             @test isequal(target, before_target)

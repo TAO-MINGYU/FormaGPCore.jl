@@ -13,7 +13,6 @@ using ..HallOfFameModule: update_hall_of_fame!
 const ExactCoefficient = Rational{BigInt}
 struct UnsupportedAffineRepair <: Exception end
 
-# These limits bound private symbolic work, not scheduler or search resources.
 function bounded(q::ExactCoefficient)
     max(ndigits(numerator(q); base=2), ndigits(denominator(q); base=2)) <= 4096 ||
         throw(UnsupportedAffineRepair())
@@ -164,7 +163,6 @@ function repair_branch(node::N, options, ::Type{T}) where {N,T}
     (add_index === nothing || multiply_index === nothing) && throw(UnsupportedAffineRepair())
     terms = N[]
     for i in eachindex(form.atoms)
-        # Retain zero-atom domain restrictions, including raw NaN inputs.
         iszero(form.coefficients[i]) && throw(UnsupportedAffineRepair())
         atom = copy(form.atoms[i])
         push!(terms,form.coefficients[i] == 1 ? atom :
@@ -181,7 +179,6 @@ end
 
 function visit(node::N, options, ::Type{T}) where {N,T}
     node.degree == 0 && return node,false
-    # Nonlinear arguments and variable denominators are domain boundaries.
     kind(node,options) === :opaque && return node,false
     degree(node,options) <= 1 && return repair_branch(node,options,T)
     left,left_changed = visit(node.l,options,T)

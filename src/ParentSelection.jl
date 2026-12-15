@@ -84,7 +84,6 @@ function parent_selection_diagnostic(options::AbstractOptions, dataset::Dataset)
         full_case_count=full.n, weighted=is_weighted(dataset))
 end
 
-# Python uses BasicDataset; this overload avoids allocating a duplicate X/y.
 function parent_selection_diagnostic(options::AbstractOptions, nrows::Integer; weighted=false)
     nrows > 0 || throw(ArgumentError("nrows must be positive"))
     batching = options.batching === true || (options.batching === :auto && nrows > 1000)
@@ -99,7 +98,6 @@ function make_parent_selection_context(
     diagnostic = parent_selection_diagnostic(options, dataset)
     fallback = diagnostic.effective === :tournament ? diagnostic.reason : nothing
     cases = is_weighted(dataset) ? findall(>(0), dataset.weights) : collect(1:dataset.n)
-    # Equal positive weights use the same uniform shuffle as unweighted data.
     log_weights = if is_weighted(dataset) && !isempty(cases) &&
         !all(i -> dataset.weights[i] == dataset.weights[first(cases)], cases)
         [w > 0 ? log(Float64(w)) : -Inf for w in dataset.weights]
@@ -155,7 +153,6 @@ function _selection_log_penalty(member, options::AbstractOptions, plugin_states:
     for (plugin, state) in zip(options.plugins, plugin_states)
         penalty += _tournament_log_penalty(state, plugin, member, options)
     end
-    # Conflicting zero/infinite custom multipliers are treated as worst rank.
     return isnan(penalty) ? Inf : penalty
 end
 
@@ -241,8 +238,6 @@ function _epsilon_lexicase_index(
     candidates = candidate_scratch
     empty!(candidates)
     append!(candidates, candidate_indices)
-    # Weighted exponential races give a size-biased permutation. Log keys
-    # retain relative importance even for weights close to floating limits.
     if log_weights !== nothing
         resize!(order_scratch, length(case_indices))
         for (j, i) in enumerate(case_indices)
@@ -254,8 +249,6 @@ function _epsilon_lexicase_index(
     had_finite_case = false
     for position in eachindex(case_indices)
         if log_weights === nothing
-            # Partial Fisher-Yates on a reusable permutation: no allocation
-            # proportional to unseen cases, and early exit remains exact.
             other = rand(rng, position:length(case_indices))
             case_indices[position], case_indices[other] = case_indices[other], case_indices[position]
         end
@@ -294,8 +287,6 @@ function _epsilon_lexicase_index(
     return had_finite_case ? tie_break(candidates) : nothing
 end
 
-# Uniform U in (0,1], so the exponential race has neither an infinite key nor
-# a log(0) caused by rand() returning zero. A zero exponential is harmless.
 randexp_compatible(rng) = -log1p(-rand(rng))
 
 """Pure selector. Returns nothing when no case has any finite candidate loss."""
@@ -350,7 +341,6 @@ function epsilon_lexicase_parent(
     end
     remaining = collect(eachindex(members))
     while !isempty(remaining)
-        # Each retry removes a verified invalid winner. It cannot loop forever.
         context.parent_surrogate === nothing || empty!(context.epsilon_cache)
         selected_index = _epsilon_lexicase_index(remaining,
             context.case_indices, value_at, context.rng;
@@ -454,8 +444,6 @@ function age_fitness_pareto_survivor_indices(
         worst = _afp_worse_index(members, active; dominance_counts)
         deleteat!(active, findfirst(==(worst), active))
         length(active) == capacity && break
-        # Removing one member changes only its own contribution to the
-        # remaining dominance counts. Preserve the exact deletion/tie order.
         for other in active
             _dominates(members[worst], members[other]) &&
                 (dominance_counts[other] -= 1)

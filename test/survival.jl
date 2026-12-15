@@ -5,7 +5,6 @@ using Random: MersenneTwister
 const SR = FormaGPCore.SymbolicRegression
 const RE = SR.RegularizedEvolutionModule
 
-# A restored Options value can bypass keyword-constructor validation.
 function restored_options(options, strategy)
     fields = fieldnames(typeof(options))
     values = ntuple(length(fields)) do i
@@ -84,7 +83,7 @@ end
 
     afp = SR.age_fitness_pareto_survivor_indices
     tied = [(cost=1.0, birth=1, complexity=9), (cost=1.0, birth=1, complexity=1)]
-    @test afp(tied, 1) == [1] # Exact ties retain input order, not simplicity.
+    @test afp(tied, 1) == [1]
     @test afp(tied, 0) == Int[]
     @test afp(tied, 2) == [1, 2]
     @test_throws ArgumentError afp(tied, -1)
@@ -93,7 +92,6 @@ end
     @test afp([(cost=1.0, birth=1), (cost=1.0, birth=2)], 1) == [2]
 end
 
-# Force known proposals through the real acceptance/refinement/survival pipeline.
 struct WorseMutation <: SR.AbstractMutation end
 function SR.mutate!(new_tree, parent, ::WorseMutation, options; dataset, kws...)
     tree = SR.create_expression(1.0, options, dataset)
@@ -202,4 +200,4 @@ end
     end
 end
 
-end # module
+end

@@ -21,10 +21,6 @@ length, mass, time, current, temperature, luminosity, amount, or a mapping with
 those names. Unit strings are intentionally rejected.
 """
 function _dimension_from_spec(spec::AbstractDimensions)
-    # DynamicQuantities may represent a zero dimension as `NoDims{FRInt32}`
-    # while nonzero user-provided dimensions use `Dimensions{Float64}`.  Keep
-    # the public boundary homogeneous so custom operators can combine
-    # dimensionless and dimensional quantities without a promotion failure.
     return iszero(spec) ? Dimensions{Float64}() : spec
 end
 function _dimension_from_spec(spec::AbstractQuantity)
@@ -62,7 +58,6 @@ function get_dimensions(::Type{T}, ::Nothing) where {T}
     return nothing
 end
 function get_dimensions(::Type{T}, dimensions::AbstractVector) where {T}
-    # A single seven-vector is one dimension; otherwise this is one spec per feature.
     if length(dimensions) == 7 && all(x -> x isa Real, dimensions)
         return _dimension_quantity(T, dimensions)
     end
@@ -100,7 +95,6 @@ function get_dimensions_type(_, default::Type{D}) where {D}
     return D
 end
 
-# Shortcut for basic numeric types
 function get_dimensions_type(
     ::AbstractArray{
         <:Union{

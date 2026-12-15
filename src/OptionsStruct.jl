@@ -133,8 +133,6 @@ function ComplexityMapping(;
 end
 
 function ComplexityMapping(::Nothing, ::Nothing, ::Nothing, operators::Tuple)
-    # If no customization provided, then we simply
-    # turn off the complexity mapping
     use = false
     return ComplexityMapping{Int,Int,length(operators)}(
         use, ntuple(i -> Int[], Val(length(operators))), 0, 0
@@ -150,7 +148,6 @@ function ComplexityMapping(
     _complexity_of_operators = if complexity_of_operators === nothing
         Dict{Any,Int64}()
     else
-        # Convert to dict:
         Dict(complexity_of_operators)
     end
 
@@ -172,7 +169,6 @@ function ComplexityMapping(
 
     T = promote_type(VAR_T, CONST_T, OP_T)
 
-    # Build operator complexities for each degree as vectors
     op_complexities = ntuple(
         i -> T[get(_complexity_of_operators, op, one(T)) for op in operators[i]],
         Val(length(operators)),
@@ -298,15 +294,11 @@ struct Options{
     tournament_selection_n::Int
     tournament_selection_p::Float64
     parent_selection::Symbol
-    # Epsilon-lexicase uses adaptive MAD by default. A numeric epsilon is an
-    # optional floor for the MAD threshold (or the scale for other modes).
     epsilon::Union{Nothing,Float64}
     epsilon_mode::Symbol
     survival_strategy::Symbol
     parsimony::Float64
-    # FormaGP formula type controls the dimensional contract.
     formula_type::Symbol
-    # Static destination affinity for point mutation.
     mutation_affinity::Symbol
     mutation_affinity_strength::Float64
     mutation_affinity_exploration::Float64
@@ -321,10 +313,6 @@ struct Options{
     migration_policy::Symbol
     should_simplify::Bool
     should_optimize_constants::Bool
-    # Refine newly generated children before the evolutionary acceptance gate.
-    # `:safe` uses a bounded optimizer and semantics-preserving simplification;
-    # `:thorough` uses the configured optimizer budget; `:none` preserves the
-    # historical evaluate-then-optimize timing.
     child_refinement::Symbol
     output_directory::Union{String,Nothing}
     populations::Int
@@ -333,7 +321,6 @@ struct Options{
     perturbation_factor::Float64
     batching::B
     batch_size::BS
-    # Optional local surrogate gate for candidate cost evaluations.
     surrogate_enabled::Bool
     surrogate_model::Symbol
     surrogate_warmup_evals::Int
@@ -462,8 +449,6 @@ function with_search_surrogate(options::AbstractOptions;
     controls = (; surrogate_stages=stages, surrogate_parent_mode,
         surrogate_parent_max_samples=Int(surrogate_parent_max_samples),
         surrogate_parent_max_bytes=Int(surrogate_parent_max_bytes))
-    # Inactive parent controls must not alter offspring context fingerprints or
-    # the default serialized layout. Python retains the caller configuration.
     (!options.surrogate_enabled || stages == (:offspring,)) && return options
     controls == SEARCH_SURROGATE_DEFAULTS && return options
     return SearchSurrogateOptions(options, controls)
@@ -515,7 +500,6 @@ struct FeatureScopeOptions{O<:AbstractOptions} <: AbstractOptions
     profile_feature_masks::Dict{Symbol,BitVector}
     afe_profile::Union{Nothing,Symbol}
 end
-# The scope view advertises its three public controls and its base's properties.
 @inline Base.hasproperty(o::FeatureScopeOptions, key::Symbol) =
     key in (:raw_feature_indices, :profile_feature_masks, :afe_profile) ||
     hasproperty(getfield(o, :base), key)
@@ -555,13 +539,11 @@ end
 with_feature_sampling(options::AbstractOptions, ::Nothing) =
     options isa FeatureSamplingOptions ? options.base : options
 
-# Explicit relevance fallbacks retain the prior view's type without a prior.
 function _with_uniform_feature_sampling_view(options::AbstractOptions)
     base = options isa FeatureSamplingOptions ? options.base : options
     return FeatureSamplingOptions(base, Float64[])
 end
 
-# Normalize only the outer no-prior representation for the existing checker.
 _feature_sampling_compatibility_view(options::AbstractOptions) = options
 _feature_sampling_compatibility_view(options::FeatureSamplingOptions) =
     isempty(options.feature_sampling_weights) ? options.base : options
@@ -627,7 +609,6 @@ function Base.print(io::IO, @nospecialize(options::Options))
         io,
         "Options(" *
         "operators=$(options.operators), "
-        # Fill in remaining fields automatically:
         *
         join(
             [
@@ -672,7 +653,6 @@ end
 @generated function _specialized_options(
     options::O, operators::OP
 ) where {O<:Options,OP<:AbstractOperatorEnum}
-    # Return an options struct with concrete operators
     type_parameters = O.parameters
     fields = Any[:(getfield(options, $(QuoteNode(k)))) for k in fieldnames(O)]
     quote
@@ -701,8 +681,6 @@ function check_warm_start_compatibility(old::AbstractOptions, new::AbstractOptio
     old_weights = hasproperty(old, :feature_sampling_weights) ? old.feature_sampling_weights : nothing
     new_weights = hasproperty(new, :feature_sampling_weights) ? new.feature_sampling_weights : nothing
     isequal(old_weights, new_weights) || throw(WarmStartIncompatibleError([:feature_sampling]))
-    # Peel only the sampling views checked above, then let the remaining
-    # wrappers enforce their own contracts before reaching base Options.
     old_base = _peel_warm_start_sampling_views(old)
     new_base = _peel_warm_start_sampling_views(new)
     if old_base !== old || new_base !== new

@@ -44,8 +44,6 @@ end
             _test_pseudo_huber_number(UT(u), DT(1))
         end
     end
-    # The extreme finite controls add representable endpoints absent from the
-    # logarithmic grid; genuine result underflow/overflow is retained.
     for T in (Float32, Float64)
         values = T[0, nextfloat(T(0)), floatmin(T), sqrt(floatmin(T)),
             eps(T), sqrt(floatmax(T)), prevfloat(floatmax(T)), floatmax(T)]

@@ -3,8 +3,6 @@ using DynamicQuantities: dimension
 using ..DimensionalAnalysisModule: wrap_dimensional_scale
 using ..CoreModule.OptionsStructModule: allowed_feature_indices
 
-# The tree always uses original input indices, even while numerical projection
-# operates on dimensionless coordinates. Complexity and export need no map back.
 struct _CoordinateAtom{N}
     tree::N
     values::Vector{Float64}
@@ -81,8 +79,6 @@ function _coordinate_dictionary(coords, options, op, evaluations, row_fraction, 
         for (oi,func) in op.unary
             for a in short
                 evaluations[] + row_fraction <= limit || break
-                # A free coefficient after a nonlinear operator does not absorb
-                # the scale or offset of its argument. Deduplicate its output.
                 for coefficient in (-2.0,-0.5,0.5,2.0)
                     v = coefficient .* a.values
                     func in (log,safe_log) && minimum(v)<=0 && continue
@@ -111,7 +107,6 @@ function _coordinate_dictionary(coords, options, op, evaluations, row_fraction, 
     return atoms
 end
 
-# Choose the highest-scoring entries without sorting the whole pair matrix.
 function _coordinate_top(scores)
     flat=vec(scores)
     return CartesianIndices(scores)[partialsortperm(flat,1:min(8,length(flat));rev=true)]
@@ -218,7 +213,6 @@ function _coordinate_chart!(consider, carrier, coords, y, fit, options, op, eval
         end
         _coordinate_products(exponential,X,X,log.(h[fit]),ones(length(fit)),atoms,1:n,mult;offset=true)
     end
-    # A simple factor may expose an additive relation after taking logs.
     small=filter(a->a.size<=11,atoms)
     resize!(small,min(150,length(small)))
     A=reduce(hcat,(a.values[fit] for a in small))
@@ -241,9 +235,6 @@ function _coordinate_chart!(consider, carrier, coords, y, fit, options, op, eval
     end
 end
 
-# Screen supports with the implicit linear equation g N = y D. A column of
-# D is anchored at one to remove the common scale ambiguity. Only promising
-# supports are rebuilt and evaluated as quotients on the original response.
 function _sparse_support_chart!(
     consider, carrier, chart, y, fit, options, op, evaluations, fraction, limit, stop,
 )
@@ -289,8 +280,6 @@ function _sparse_support_chart!(
             node(;op=op.div,l=top,r=bottom)
         consider(g.*(F[:,numerator]*ncoef)./d,node(;op=op.mul,l=carrier.tree,r=quotient),1.0)
     end
-    # Screen pairs jointly. This keeps subtractive atoms whose individual
-    # correlation with the target can be much smaller than their joint fit.
     function best_pair(G,q,e,ids; skip=0)
         best_error = Inf
         best_i, best_j = 0, 0
@@ -329,15 +318,11 @@ function _sparse_support_chart!(
     for anchor in eachindex(atoms)
         stop() && return
         q = view(cov,:,anchor)
-        # The short structural list guards cancellations; the strongest
-        # conditional marginal fits admit longer atoms for this denominator.
         ranked = partialsortperm((q.^2)./norm2,1:min(18,length(q));rev=true)
         eligible = union(ids,ranked)
         support=best_pair(gram,q,energy[anchor],eligible)
         isempty(support) || refit(support,anchor,fixed)
     end
-    # Permit one or two free denominator terms in addition to the intercept.
-    # Remove them from both sides by orthogonal projection before screening N.
     den = findall(atoms) do atom
         atom.size<=15 && all(t -> t.degree!=1 && !(t.degree==0 && t.constant),atom.tree)
     end
@@ -359,8 +344,6 @@ function _sparse_support_chart!(
             max(0.,energy[one_col]-dot(rhs,rhs)), eachindex(ids))
         isempty(support) || refit(ids[support],one_col,free)
     end
-    # For a third numerator term, compare triples from the same unary family.
-    # Compute the Gram matrix once per family to bound this final search.
     for (oi,_) in op.unary
         group = findall(a -> a.tree.degree==1 && a.tree.op==oi, atoms)
         resize!(group,min(length(group),80))
@@ -371,8 +354,6 @@ function _sparse_support_chart!(
             v>1e-18 || continue
             column=view(gram,:,first)./sqrt(v)
             target=cov[first,one_col]/sqrt(v)
-            # The caller needs global indices, but the projection is read only
-            # for entries in this small group.
             G = gram[group,group] - column[group]*transpose(column[group])
             q = cov[group,one_col] - column[group]*target
             e = max(0.,energy[one_col]-target^2)
@@ -395,8 +376,6 @@ function dimensional_structure_seed(
     2<=dataset.nfeatures<=12 && dataset.n>=32 || return nothing,0.0
     op=_coordinate_ops(options)
     any(isnothing,(op.add,op.mul,op.div)) && return nothing,0.0
-    # Reserve one full native evaluation for the final tree and leave most of
-    # any finite search budget for the ordinary populations and generations.
     search_budget = something(options.max_evals, Inf)
     limit = min(remaining_evaluations, search_budget/4) - 1
     limit >= 1 || return nothing, 0.0
@@ -467,8 +446,6 @@ function dimensional_structure_seed(
     )
     exact = 1e-12*dataset.baseline_loss
     initial!==nothing && initial.loss<=exact && return initial,evaluations[]
-    # Reuse the remaining initialization allowance, and give the ordinary
-    # population the bulk of a caller's wall-clock limit.
     deadline = started + 0.1*something(options.timeout_in_seconds,Inf)
     expired() = time()>=deadline || evaluations[]+64*fraction>limit
     expired() && return initial,evaluations[]

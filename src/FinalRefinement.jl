@@ -796,8 +796,6 @@ end
                         report.stopped_reason = :max_evals
                         return next_beam
                     end
-                    # Avoid replacing a subtree with itself and preserve the
-                    # expression/context contract for TemplateExpression.
                     new_contents = try
                         _replace_path(contents, path, entry.expression)
                     catch
@@ -841,7 +839,6 @@ end
                                     report.evaluations + used_evals,
                                 )
                             catch
-                                # The unevaluated candidate remains a valid fallback.
                             end
                         end
                     end

@@ -45,7 +45,6 @@ end
     @test proposal(X, y, opts(binary_operators=(+, *))) == (nothing, 0.0)
     @test first(proposal(X, y, opts(maxsize=5))) === nothing
 
-    # Fresh searches use the existing single head seed, first island and HOF.
     opt = opts(early_stop_condition=1e-20)
     seed, work = proposal(X, y, opt)
     run = SR.equation_search(X, y; options=opt, niterations=1, parallelism=:serial,

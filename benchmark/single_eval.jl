@@ -9,7 +9,6 @@ x1 = Node("x1")
 x2 = Node("x2")
 x3 = Node("x3")
 
-# 48 nodes in this tree:
 tree = (
     ((x2 + x2) * ((-0.5982493 / x1) / -0.54734415)) + (
         sin(

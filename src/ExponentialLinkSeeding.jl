@@ -1,5 +1,3 @@
-# Both links are monotone in their argument. A quadratic argument permits
-# one change of direction, including with a negative outer amplitude.
 function _link_turns(x, y, tolerance)
     ordered = y[sortperm(x)]
     direction = 0
@@ -24,8 +22,6 @@ function _link_basis(phase, reciprocal)
     return exp.(phase .- maximum(phase))
 end
 
-# Solve offset and gain exactly at each trial polynomial. Their derivatives
-# drop out because the least-squares residual is orthogonal to [1, basis].
 function _link_profile(design, target, theta, reciprocal, gradient)
     phase = design * theta
     h = _link_basis(phase, reciprocal)
@@ -56,8 +52,6 @@ function _fit_link(x, y, degree, reciprocal, calls, call_budget)
     span = high - low
     tolerance = Optim.Options(; iterations=75, f_calls_limit=125, g_abstol=2e-15)
     best = nothing
-    # Initialize from padded data extrema. An exponential may have either
-    # amplitude sign; the reciprocal link is symmetric under p -> -p.
     for side in (reciprocal ? (0.05, 0.5) : (-0.1, 0.1))
         calls[] + 2 <= call_budget || break
         transformed = if reciprocal
@@ -70,8 +64,6 @@ function _fit_link(x, y, degree, reciprocal, calls, call_budget)
         reciprocal || (start = start[2:end])
         all(isfinite, start) || continue
         function objective(F, G, theta)
-            # Stop the line search without passing it a fabricated objective.
-            # Keep one pass for recomputing any completed fit below.
             calls[] + 2 <= call_budget || throw(LinkSeedBudgetExhausted())
             calls[] += 1
             loss = first(_link_profile(design, y, theta, reciprocal, G))
@@ -157,7 +149,6 @@ function exponential_link_seed(dataset::Dataset{T}, options::AbstractOptions;
         for degree in (1 + turns):2, reciprocal in (false, true)
             reciprocal && divide === nothing && continue
             calls = Ref(0)
-            # Reserve the held-out training check and final native evaluation.
             call_budget = ((remaining - evaluations - 1) * dataset.n - (n - nfit)) / nfit
             call_budget >= 2 || return nothing, evaluations
             fit = _fit_link(train_x, train_y, degree, reciprocal, calls, call_budget)

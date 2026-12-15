@@ -150,7 +150,6 @@ end
     progress::Union{Bool,Nothing}=nothing,
     v_dim_out::Val{DIM_OUT}=Val(nothing),
     logger=nothing,
-    # Defined from options
     options_return_state::Val{ORS}=Val(nothing),
     options_verbosity::Union{Integer,Nothing}=nothing,
     options_progress::Union{Bool,Nothing}=nothing,
@@ -490,7 +489,7 @@ end
 
 function estimate_work_fraction(monitor::ResourceMonitor)::Float64
     if length(monitor.population_ready) <= monitor.start_reporting_at
-        return 0.0  # Can't estimate from only one interval, due to JIT.
+        return 0.0
     end
     return mean(monitor.population_ready[(end - (monitor.window_size - 1)):end])
 end
@@ -663,17 +662,12 @@ Base.@kwdef struct SearchState{
     seed_members::Vector{Vector{PM}}
     plugin_states::Vector{PluginStatesType}
     worker_plugin_states::Vector{Vector{WorkerPluginStatesType}}
-    # Head-owned, immutable surrogate snapshots and reports waiting for the
-    # corresponding population round to complete.
     surrogate_snapshots::Vector{Union{Nothing,SurrogateSnapshot}}
     surrogate_round_reports::Vector{Dict{Int,Dict{Int,SurrogateReport}}}
 end
 
 """Write a CSV snapshot only when its bytes differ, retaining writable-file checks."""
 function _write_csv_snapshot(output_file::AbstractString, contents::String)
-    # Open existing regular files for reading AND writing: an unchanged snapshot
-    # must not silently hide a permission error. Fall back to the original writer
-    # for write-only files and missing/nonregular paths.
     io = if isfile(output_file)
         try
             open(output_file, "r+")
@@ -747,9 +741,6 @@ function save_to_file(
         String(take!(tmp_io))
     end
 
-    # Keep both complete copies current. Render on every call (including the
-    # threaded formatting above) so formatter effects and RNG task splits stay
-    # unchanged; compare actual bytes to also repair externally changed files.
     for out_file in (output_file, output_file * ".bak")
         _write_csv_snapshot(out_file, s)
     end
@@ -836,7 +827,6 @@ end
 @unstable function _parse_guess_expression(
     ::Type{T}, g::NamedTuple, dataset::Dataset, options::AbstractOptions
 ) where {T}
-    # Check if any expression in the NamedTuple uses actual variable names instead of placeholder syntax
     for expr_str in values(g), var_name in dataset.variable_names
         if occursin(Regex("\\b\\Q$(var_name)\\E\\b"), expr_str)
             throw(
@@ -857,7 +847,7 @@ end
         normalize_exponent_input(g, options, T);
         expression_type=options.expression_type,
         operators=options.operators,
-        variable_names=nothing,  # Don't pass dataset variable names - let custom parse_expression handle #N placeholders
+        variable_names=nothing,
         node_type=with_type_parameters(options.node_type, T),
         expression_options=options.expression_options,
         eval_context_kws...,
@@ -948,7 +938,7 @@ function _make_vector_vector(guesses, nout)
         else
             return [guesses]
         end
-    else  # nout > 1
+    else
         if !(guesses isa AbstractVector{<:AbstractVector})
             throw(ArgumentError("`guesses` must be a vector of vectors when `nout > 1`"))
         end

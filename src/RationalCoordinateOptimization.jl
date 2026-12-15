@@ -13,8 +13,6 @@ using ..UtilsModule: get_birth_order
 import ..ConstantOptimizationModule as CO
 import ..StableAffineFinalizationModule as SA
 
-# Private fixed-reference grammar helpers are inserted here from the verified
-# G67 component. They add a method only for this module's own reference type.
 const SR = parentmodule(@__MODULE__)
 
 struct FixedRefs{E,R,N} <: AbstractVector{E}
@@ -26,8 +24,6 @@ Base.size(refs::FixedRefs)=size(refs.active)
 Base.getindex(refs::FixedRefs,index::Int)=refs.active[index]
 Base.IndexStyle(::Type{<:FixedRefs})=IndexLinear()
 
-# The unchanged ordinary method rejects an omitted scalar ref. Only this
-# explicit owned type permits its registered, fixed unit pivot to be omitted.
 function CO._affine_constant_block(root::SR.Node,refs::FixedRefs,options)
     SA.bounded_unshared_tree(root) || return Int[]
     all(ref->ref isa Base.RefValue && ref[] isa SR.Node,refs) || return Int[]
@@ -286,8 +282,6 @@ function CO.optimize_constants_boundary(
     try
         score!(parent, dataset, options, ledger) || return (member, total())
         score!(candidate, dataset, options, ledger) || return (member, total())
-        # Preserve the verified raw optimizer schedule and reserve all later
-        # score/prediction calls inside the same physical ceiling.
         ledger.physical_call_limit = ceiling < 0 ? -1 : ceiling - 10
         native_limit = available < 0 ? 0 : available - 4
         effective_native = bounded_effective(effective, native_limit)
@@ -304,7 +298,6 @@ function CO.optimize_constants_boundary(
         for expression in zero_proposals(candidate.tree, normalized.path, options)
             proposal = copy(parent)
             proposal.tree = expression
-            # Constraint failures need no target-dependent work.
             complexity = compute_complexity(proposal, options)
             complexity <= compute_complexity(parent, options) || continue
             check_constraints(expression, dataset, options, options.maxsize, complexity) || continue
@@ -334,9 +327,6 @@ function CO.optimize_constants_boundary(
                 return (commit!(member, polished, parent, options), total())
             end
         end
-        # A genuine small denominator coefficient can make every simplified
-        # model worse than the normalized intermediate. Retain the original
-        # representation and use only any unconsumed budget for its raw solve.
         if remaining() < 0 || remaining() > 2
             fallback = copy(parent)
             budget = remaining() < 0 ? 0 : remaining() - 2

@@ -5,7 +5,6 @@ using ProgressMeter: ProgressMeter, Progress
 using StyledStrings: @styled_str, annotatedstring
 using ..UtilsModule: AnnotatedString
 
-# Simple wrapper for a progress bar which stores its own state
 mutable struct WrappedProgressBar
     bar::Progress
     postfix::Vector{Tuple{AnnotatedString,AnnotatedString}}
@@ -14,7 +13,6 @@ mutable struct WrappedProgressBar
         init_vector = Tuple{AnnotatedString,AnnotatedString}[]
         kwargs = (; kwargs..., desc="Evolving for $niterations iterations...")
         if get(ENV, "SYMBOLIC_REGRESSION_TEST", "false") == "true"
-            # For testing, create a progress bar that writes to devnull
             output = devnull
             return new(Progress(n; output, kwargs...), init_vector)
         end

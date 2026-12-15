@@ -46,15 +46,12 @@ _structurally_equal(a, b) = _structurally_equal(a.tree, b.tree)
 function _profile_compatible(member::AbstractPopMember, profile)
     profile === nothing && return true
     feature_scope_valid(member.tree, profile) || return false
-    # Affinity is a soft replacement prior, not a migration operator allowlist.
     return true
 end
 
 function _novel_migration_candidates(candidates, destination, profile)
     isempty(candidates) && return candidates
     ordered = sort(candidates; by=member -> member.cost)
-    # Hashes are only a fast index. Store representatives in buckets and
-    # confirm structural equality before suppressing a candidate.
     seen = Dict{UInt,Vector{eltype(candidates)}}()
     if destination !== nothing
         for member in destination.members
@@ -76,9 +73,6 @@ function _novel_migration_candidates(candidates, destination, profile)
         push!(novel, member)
         push!(bucket, member)
     end
-    # A specialised profile must not silently receive an incompatible member.
-    # If every legal candidate is already represented locally, retain the best
-    # compatible set rather than disabling migration altogether.
     return isempty(novel) ? compatible : novel
 end
 
@@ -135,7 +129,6 @@ function migrate!(
     migrant_candidates = migration.first
     isempty(migrant_candidates) && return nothing
 
-    # Ensure `replace=true` is a valid setting:
     num_replace = min(num_replace, length(migrant_candidates))
     num_replace = min(num_replace, population_size)
 

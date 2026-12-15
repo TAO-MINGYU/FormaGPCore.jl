@@ -43,8 +43,6 @@ end
             design.*=weights;target.*=weights
         end
         oracle=svd(design;full=false)\target
-        # Exercise the residual path directly, rather than the full-affine
-        # shortcut that would bypass its derivative cache.
         fitted=CO._try_residual_constants!(fixture.f,fixture.parameters,fixture.refs,
             data,fixture.member,fixture.options,fixture.options.optimizer_options;
             update_birth=false)

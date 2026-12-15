@@ -97,8 +97,6 @@ function multiplicative_seed(dataset::Dataset, options::AbstractOptions)
     divide = findfirst(op -> op === (/), binary)
     any(isnothing, (add, multiply, divide)) && return nothing, 0.0
 
-    # Bound the structure fit independently of dataset size. Native evaluation
-    # of the resulting expression always uses the full training data.
     rows = round.(Int, range(1, dataset.n; length=min(dataset.n, 2048)))
     inputs = Matrix{Float64}(transpose(dataset.X[:, rows]))
     target = Float64.(dataset.y[rows])

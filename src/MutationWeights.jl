@@ -82,7 +82,6 @@ end
 
 const mutations = fieldnames(MutationWeights)
 
-# For some reason it's much faster to write out the fields explicitly:
 let contents = [Expr(:., :w, QuoteNode(field)) for field in mutations]
     @eval begin
         function Base.convert(::Type{Vector}, w::MutationWeights)::Vector{Float64}
@@ -158,7 +157,7 @@ hands the result to `mutate!`, which dispatches per concrete type, so the
 instability is contained.
 """
 @unstable function sample_mutation(
-    mutations::AbstractVector{<:Pair{<:AbstractMutation,<:Real}},  # COV_EXCL_LINE
+    mutations::AbstractVector{<:Pair{<:AbstractMutation,<:Real}},
     ;
     rng::AbstractRNG=default_rng(),
 )

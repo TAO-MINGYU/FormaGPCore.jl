@@ -123,8 +123,6 @@ end
         @test ledger.physical_call_limit == -1
         @test RCO_SR.compute_complexity(result,options) <= before_complexity
         @test result.ref == 707 && result.parent == 17
-        # The true weak denominator has to remain represented. The rejected
-        # delta-zero hypothesis is an affine polynomial with no division.
         @test occursin("/",RCO_SR.string_tree(result.tree,options;pretty=false))
         @test result.birth == original_birth || RCO_SR.UtilsModule.pseudo_time[] == original_age+1
         @test RCO_SR.UtilsModule.pseudo_time[] - original_age in (0,1)

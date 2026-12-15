@@ -1,6 +1,3 @@
-# For y = A + B/(c+h), y*h = A*h + (c*A+B) - c*y.
-# Estimate the denominator shift, background and numerator together. A short
-# nonlinear term may join the low-order polynomial basis on either side.
 struct ResponseDenominatorAtom
     op::Symbol
     col::Int
@@ -220,8 +217,6 @@ function denominator_projection_seed(dataset::Dataset{T},options::AbstractOption
         simple=first(proposals,min(32,length(proposals)))
         for level in 1:2
             for (j,k,s) in simple
-                # Once a native exact fit exists, only other nearly exact
-                # implicit starts can improve its representation in this pass.
                 best!==nothing && s.implicit>1e-14 && break
                 g=atoms[j]
                 f=k==0 ? nothing : atoms[k]

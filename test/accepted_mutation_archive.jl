@@ -130,8 +130,6 @@ end
     @test plain_hof.exists[5]
     @test plain_hof.members[5].loss == 34.
     @test plain_result[4] == wrapped_result[4]
-    # Two proposal evaluations on one of four rows, then existing full-data
-    # population finalization and one replay per retained HOF complexity.
     @test length(plain.produced) == 2
     expected_evaluations = length(plain.produced)*plain.options.batch_size/length(plain.dataset.y) +
         plain.population.n + count(plain_hof.exists)

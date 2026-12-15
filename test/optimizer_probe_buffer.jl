@@ -28,9 +28,6 @@ owned_coefficient_probe(evaluator, tree, dataset, options) =
     FormaGPCore.SymbolicRegression.ConstantOptimizationModule._eval_optimizer_probe(
         evaluator, tree, dataset, options)
 
-# Measure inside a caller specialized on the callable evaluator. Measuring at
-# the heterogeneous test loop boxes the large Evaluator before its invocation,
-# adding test-harness allocations absent from the native optimizer caller.
 function probe_allocation_counts(evaluator::E, tree, dataset, options) where {E}
     for _ in 1:3
         unbuffered_coefficient_probe(tree, dataset, options)
@@ -59,7 +56,6 @@ end
         saved = copy(actual)
         slots = copy(evaluator.ctx.eval_context.buffer.array)
 
-        # A different optimizer's arena must not invalidate this result.
         other_context = CO.EvaluatorContext(dataset, options,
             SR.LossFunctionsModule.create_eval_context(dataset, options, 0))
         other = CO.Evaluator(tree, refs, other_context, CO.OptimizerCallLedger())
@@ -100,7 +96,6 @@ end
         (; dataset, options, tree, values, refs, evaluator) = fixture
         expected, expected_ok = unbuffered_coefficient_probe(tree, dataset, options)
         @test expected_ok
-        # Force an early domain exit, then reuse the same partially written arena.
         CO._set_search_parameters!(tree, T[0, -1], refs)
         _, invalid_ok = owned_coefficient_probe(evaluator, tree, dataset, options)
         @test !invalid_ok

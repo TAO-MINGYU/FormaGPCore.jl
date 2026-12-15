@@ -26,6 +26,7 @@ using ..PopulationModule: Population, finalize_costs
 using ..ParentSelectionModule: make_parent_selection_context, parent_selection_diagnostic
 using ..HallOfFameModule: HallOfFame, update_hall_of_fame!, calculate_pareto_frontier
 using ..RegularizedEvolutionModule: reg_evol_cycle
+using ..SemanticVariationModule: variation_context
 using ..SurrogateModule: offspring_gate, create_surrogate_state, observe_surrogate_member!, surrogate_extra_evals
 using ..ParentSurrogateModule: parent_surrogate_enabled, parent_surrogate_supported,
     SurrogateDispatchState
@@ -77,17 +78,13 @@ function refine_hof_constants!(hof, dataset, options; rng::AbstractRNG=default_r
             update_hall_of_fame!(hof, refined, full, options)
         catch err
             err isa Union{DomainError,OverflowError,SingularException,LAPACKException} || rethrow()
-            # Numerical proposals are private until native acceptance.
         finally
-            # Exactly once, including rejected/failed numerical proposals.
             work += optimizer_evaluations(ledger, full)
         end
     end
     return work
 end
 
-# Shared by evolution and subsequent coefficient fitting. Subsets stay tied
-# to the population RNG and never have an empty weighted objective.
 function _iteration_dataset(dataset, options, rng)
     return if batching_required(options, dataset)
         batch_size = get_batch_size(options, dataset.n)
@@ -96,8 +93,6 @@ function _iteration_dataset(dataset, options, rng)
         else
             rand(rng, 1:dataset.n, batch_size)
         end
-        # Both selectors need a nonempty weighted objective. Preserve their
-        # existing draws whenever the sampled batch already has positive weight.
         if is_weighted(dataset) && !any(i -> dataset.weights[i] > 0, indices)
             indices[end] = rand(rng, findall(>(0), dataset.weights))
         end
@@ -107,8 +102,10 @@ function _iteration_dataset(dataset, options, rng)
     end
 end
 
-# Cycle through regularized evolution many times,
-# printing the fittest equation every 10% through
+function _proposal_dataset(dataset,batched_dataset,options)
+    return options.batching === :auto && options.batch_size === nothing ? dataset : batched_dataset
+end
+
 function s_r_cycle(
     dataset::D,
     pop::P,
@@ -144,6 +141,12 @@ function s_r_cycle(
         end
     end
 
+    proposals = _proposal_dataset(dataset,batched_dataset,options)
+    variation = ncycles >= 4 ?
+        variation_context(proposals, options, curmaxsize, rng; population=pop) : nothing
+    if variation !== nothing
+        num_evals += min(512, dataset.n) / dataset.n
+    end
     for cycle_idx in 1:ncycles
         strictmap(options.plugins, plugin_states) do plugin, pstate
             return on_cycle_start!(pstate, plugin, cycle_idx, ncycles, options)
@@ -156,6 +159,7 @@ function s_r_cycle(
             trace;
             plugin_states,
             best_seen=best_examples_seen,
+            variation,
             eval_context,
             surrogate_state=surrogate_state,
             selection_context,
@@ -192,7 +196,6 @@ function _simplify_population_member!(dataset, member, options, curmaxsize)
         simplify_child_tree(original, options)
     catch err
         err isa InterruptException && rethrow()
-        # Custom expressions may not expose the node interface.
         return 0.0
     end
     (simplified === original || isequal(simplified, original)) && return 0.0
@@ -202,8 +205,6 @@ function _simplify_population_member!(dataset, member, options, curmaxsize)
     end
     check_constraints(simplified, dataset, options, curmaxsize) || return 0.0
     num_evals = 0.0
-    # Custom objectives may be mutable. Do not treat an earlier raw score as
-    # a reusable label when comparing their newly simplified expression.
     if options.loss_function !== nothing || options.loss_function_expression !== nothing ||
         !(options.elementwise_loss isa SupervisedLoss)
         member.cost, member.loss = eval_cost(dataset, member, options)
@@ -228,15 +229,10 @@ function optimize_and_simplify_population(
 )::Tuple{P,Float64} where {T,L,D<:Dataset{T,L},P<:Population{T,L}}
     array_num_evals = zeros(Float64, pop.n)
     do_optimization = rand(rng, pop.n) .< options.optimizer_probability
-    # Note: we have to turn off this threading loop due to Enzyme, since we need
-    # to manually allocate a new task with a larger stack for Enzyme.
     should_thread = !(options.deterministic) && !(isa(options.autodiff_backend, AutoEnzyme))
 
     batched_dataset = _iteration_dataset(dataset, options, rng)
 
-    # The serial path uses the population RNG. Threaded fitting needs private
-    # streams so optimizer restarts neither race on that RNG nor depend on
-    # the scheduler's task-local random state.
     optimization_rngs = should_thread && options.should_optimize_constants ?
         [Xoshiro(rand(rng, UInt64)) for _ in 1:pop.n] : nothing
 
@@ -258,7 +254,6 @@ function optimize_and_simplify_population(
     pop, tmp_num_evals = finalize_costs(dataset, pop, options)
     num_evals += tmp_num_evals
 
-    # Now, we create new references for every member.
     for j in 1:(pop.n)
         old_ref = pop.members[j].ref
         new_ref = generate_reference()

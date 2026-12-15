@@ -64,7 +64,6 @@ function SR.mutate!(new_tree, parent, mutation::PublicationMutation, options; da
     tree = SR.create_expression(node, options, dataset)
     push!(probe.proposals, tree)
     if continuation && probe.invalid
-        # Native scoring supplies Inf for 1/0; no synthetic fitness is assigned.
         member = SR.PopMember(dataset, tree, options; deterministic=true)
         return SR.MutationResult{typeof(new_tree),typeof(parent)}(
             ; member, return_immediately=true, num_evals=1.)
@@ -137,7 +136,6 @@ function assert_native_accounting(run)
         observed_work = sum(call.samples/4 for call in calls)
         @test event.evaluations - event.initial_evaluations == observed_work
     end
-    # Publication, the next receive, and stop must not evaluate an expression.
     @test length(probe.loss_calls) == last(probe.executions).last_call
     @test length(probe.proposals) == 2*length(probe.executions)
 end
@@ -190,7 +188,6 @@ end
         else
             @test all(csv.text === nothing && csv.backup === nothing for csv in snapshot.csv)
         end
-        # Inspect raw engine ownership, rather than copies supplied by observation hooks.
         state = probe.final_state
         worker = state.worker_output[event.output][event.population]
         before = SR.string_tree(state.halls_of_fame[event.output].members[3].tree, run.options)

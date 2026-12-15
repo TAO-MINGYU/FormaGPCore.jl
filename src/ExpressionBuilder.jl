@@ -88,7 +88,6 @@ function extra_init_params(
     dataset::Dataset{T},
     ::Val{embed},
 ) where {T,embed,E<:AbstractExpression}
-    # TODO: Potential aliasing here
     return (; options.expression_options...)
 end
 

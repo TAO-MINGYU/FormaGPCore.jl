@@ -1,5 +1,3 @@
-# Enumerate primitive dimensionless coordinates and carriers through three
-# leaves. A dimensionless proper subproduct belongs to a shorter chart.
 function _monomial_chart_search!(consider,features,dims,goal,policy,y,fit,valid,
                                  options,op,evaluations,fraction,limit,stop)
     node = constructorof(options.node_type)
@@ -24,8 +22,6 @@ function _monomial_chart_search!(consider,features,dims,goal,policy,y,fit,valid,
         collect_atom(pair,d)
         iszero(d) && continue
         for (k,c) in pairs(features), denominator in (false,true)
-            # Positive factors precede negatives. Repeated same-sign factors
-            # are allowed; the two orderings of equal-sign factors are identical.
             divide && (!denominator || k<j || k==i) && continue
             !divide && (denominator ? k in (i,j) : k<j) && continue
             w=dims[k]

@@ -167,8 +167,6 @@ function with_semantic_backprop(options::AbstractOptions,fields=Dict();
         haskey(profiles,name) || (profiles[name]=deepcopy(global_values))
     end
     wrapper=SemanticOptions(options,global_values,profiles,String.(variable_names))
-    # Parse user terms once before search so syntax/name errors do not surface
-    # after several iterations. Values and dimensions are evaluated per event.
     for cfg in [global_config; [v.semantic_backprop for v in values(profiles)]]
         for term in cfg.library
             parse_expression(term;operators=options.operators,variable_names=wrapper.variable_names)
@@ -278,13 +276,9 @@ end
 
 function configured_semantic_rewrite(expression,dataset,options,rng;
     operation=:mutation,population=nothing,donor=nothing,curmaxsize=options.maxsize)
-    # Arbitrary template combine functions and shared graphs have no supported
-    # inverse contract. Their weights are conditioned out before sampling.
     expression isa Union{Expression,AbstractExpressionNode} || return copy(expression)
     tree=copy(get_tree(expression))
     tree isa AbstractExpressionNode{<:Any,2} && !preserve_sharing(tree) && tree.degree>0 || return copy(expression)
-    # Keep the protected dimensional coefficient outside the replacement set.
-    # Invert the complete expression so its scale is included in the target.
     coefficient = is_dimensional_scale_wrapper(tree, options) ? get_child(tree, 1) : nothing
     nodes=[node for node in tree if node!==tree && node!==coefficient]
     isempty(nodes) && return copy(expression)

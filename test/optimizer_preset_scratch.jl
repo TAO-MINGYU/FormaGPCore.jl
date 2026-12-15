@@ -37,7 +37,6 @@ end
         @test isequal(full.X, X) && isequal(full.y, y) && isequal(full.weights, weights)
     end
 
-    # Uncertainty validation is repeated on every call, even after reuse starts.
     for mode in (:symmetry, :asymmetry)
         sigma = fill(0.2, 7)
         extra = mode === :symmetry ? (; sigma) : (; sigma_minus=sigma, sigma_plus=fill(0.3, 7))
@@ -66,7 +65,6 @@ end
     original, reused = _preset_scratch_allocations(prediction, weighted, options, wscratch)
     @test reused < original
 
-    # These paths retain the original objective and pure differentiation context.
     @test fieldnames(CO.EvaluatorContext) === (:dataset, :options, :eval_context)
     @test CO._optimizer_preset_scratch(tree, dataset, SR.Options()) === nothing
     @test CO._optimizer_preset_scratch(tree, dataset,

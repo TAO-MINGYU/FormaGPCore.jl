@@ -42,7 +42,6 @@ end
     expected_rng = MersenneTwister(seed)
     rows = Cross.sample(expected_rng, 1:dataset.n, 16; replace=false)
     probe = SR.batch(dataset, rows)
-    # These parents have different root operators, so slot four falls back.
     proposals = [SR.crossover_trees(first_parent.tree, second_parent.tree, expected_rng) for _ in 1:4]
     best = ntuple(2) do lineage
         losses = [SR.eval_loss(pair[lineage], probe, opts) for pair in proposals]
@@ -90,8 +89,6 @@ end
     @test all(child -> Cross.check_constraints(child, dataset, opts, opts.maxsize), pair)
     SR.update_baseline_loss!(dataset, opts)
     members = map(tree -> SR.PopMember(dataset, tree, opts; deterministic=true), (first, second))
-    # Both original parents together have eleven nodes; any exchange preserves that total.
-    # A maximum of five nodes per child makes every proposed pair illegal.
     rejected, work = Cross._brood_crossover(members..., dataset, 5, opts, nothing, MersenneTwister(73))
     @test rejected === nothing
     @test iszero(work)
@@ -99,7 +96,6 @@ end
     @test Cross._coupled_exchange(parse_tree("(1.0 * 2.0) + 3.0"),
         parse_tree("(4.0 * 5.0) + 6.0"), MersenneTwister(1)) === nothing
 
-    # The only variable mismatch must be selected even with two constant alternatives.
     mixed = parse_tree("(1.0 * 2.0) + x1")
     donor = parse_tree("(3.0 * 4.0) + x2")
     for seed in 1:8

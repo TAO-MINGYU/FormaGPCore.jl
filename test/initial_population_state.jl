@@ -53,7 +53,6 @@ if get(ENV, "FORMAGP_INITIAL_POPULATION_ONLY_PARALLEL", "0") != "1"
         @test [[initial_population_key(m, options) for m in p.members]
             for p in only(state.last_pops)] == expected
         @test all(isempty(p.members) for p in only(state.best_sub_pops))
-        # The polynomial seed is scored before any population-search cycle.
         @test only(state.num_evals) == [2.0, 0.0, 0.0]
         for i in 1:3
             retained = state.last_pops[1][i]
@@ -62,7 +61,6 @@ if get(ENV, "FORMAGP_INITIAL_POPULATION_ONLY_PARALLEL", "0") != "1"
             @test all(a !== b && a.tree !== b.tree
                 for a in retained.members for b in returned.members)
         end
-        # A worker-owned result can be modified without changing the checkpoint.
         state.worker_output[1][1][1].members[1].loss = 12345.
         @test [initial_population_key(m, options) for m in state.last_pops[1][1].members] == expected[1]
     finally
@@ -103,8 +101,6 @@ end
                 for p in out_before] ==
                 [[initial_population_key(m, options; identity=false) for m in p.members]
                 for p in out_after]
-            # strip_metadata retains refs; the existing output wrapper creates
-            # children whose parent is the restored member's original ref.
             @test [[m.parent for m in p.members] for p in out_after] ==
                 [[m.ref for m in p.members] for p in out_before]
             @test [[initial_population_key(m, options) for m in p.members]

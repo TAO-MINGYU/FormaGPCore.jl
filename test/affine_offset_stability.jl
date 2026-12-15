@@ -28,8 +28,6 @@ using FormaGPCore, Test, Random, LinearAlgebra
             @test count(j -> all(iszero, view(design, :, j)), axes(design, 2)) == redundant
         end
     end
-    # A single shared coefficient influencing a variable and an offset is not
-    # a constant-only direction, even if one occurrence is additive.
     tree = SR.parse_expression("0.2*x1+0.3"; operators=options.operators,
         variable_names=["x1", "x2"], node_type=SR.Node{Float64,2})
     root = CO.get_tree(tree)

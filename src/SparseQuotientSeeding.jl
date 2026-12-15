@@ -53,8 +53,6 @@ end
 _quotient_family(t::ProjectionTerm) = (t.op,:none)
 _quotient_family(t::RecursiveProjectionTerm) = (t.op,t.outer)
 
-# For each denominator, profile its contribution and then rank numerator
-# columns against the complementary residual in one matrix projection.
 function _quotient_pairs(B,atoms,y,means,charge)
     proposals = QuotientSupport[]
     representatives = Dict{Tuple,QuotientSupport}()
@@ -104,8 +102,6 @@ function _quotient_linear(B,R,y,N,D,means)
     return (mean(abs2,prediction-y),mean(abs2,A*w-y),w)
 end
 
-# A denominator atom can contribute to both sides, allowing a constant
-# outside the fraction. Rank its two columns jointly against the residual.
 function _quotient_beam(B,atoms,y,means,charge)
     R = -y .* (B .- transpose(means))
     shapes = _shape.(atoms)
@@ -191,6 +187,7 @@ function _refine_sparse_quotient(P,terms,num,means,y,charge; fixed_scales=false)
         collect(eachindex(z))
     end
     m = length(terms)
+    cache = ProjectionQR(length(y),1+2m-num)
     function profile(params)
         charge()
         values = [_quotient_partials(P,t,view(params,s)) for (t,s) in zip(terms,slices)]
@@ -198,10 +195,10 @@ function _refine_sparse_quotient(P,terms,num,means,y,charge; fixed_scales=false)
         V = hcat(first.(values)...)
         Vd = V[:,(num+1):m] .- transpose(means)
         design = hcat(ones(length(y)),V,-y.*Vd)
-        F = qr(design,ColumnNorm())
-        diagonal = abs.(diag(F.R))
-        minimum(diagonal)>1e-11*maximum(diagonal) || return nothing
-        w = F \ y
+        F = factor_projection!(cache,design)
+        small,large = extrema(i->abs(F.factors[i,i]),1:min(size(design)...))
+        small>1e-11*large || return nothing
+        w = projection_solve(cache,F,y)
         r = design*w-y
         J = zeros(length(y),length(z))
         for (i,(_,dg)) in enumerate(values)
@@ -210,7 +207,7 @@ function _refine_sparse_quotient(P,terms,num,means,y,charge; fixed_scales=false)
             J[:,slices[i]] = c.*dg
         end
         J = J[:,free]
-        J -= design*(F \ J)
+        J -= design*projection_solve(cache,F,J)
         den = 1 .+ Vd*w[(m+2):end]
         return (; loss=mean(abs2,r),actual=mean(abs2,r./den),r,J,w)
     end
@@ -255,8 +252,6 @@ function _sparse_quotient_trees(dataset::Dataset{T},options,ops,primitive,scales
     den===nothing && return []
     node = constructorof(options.node_type)
     trees = typeof(den)[]
-    # Extracting a common denominator coefficient as an outside constant
-    # often shortens the native tree while preserving the same quotient.
     for offset in (0., (ncoef[num+j]/dcoef[j] for j in eachindex(dcoef) if abs(dcoef[j])>tol)...)
         coeffs = copy(ncoef)
         coeffs[num+1:end] .-= offset .* dcoef
@@ -311,8 +306,6 @@ function sparse_mixed_quotient_seed(dataset::Dataset{T},options::AbstractOptions
         means = vec(mean(B;dims=1))
         proposals = role_pairs ? _quotient_pairs(B,atoms,y,means,charge) :
             _quotient_beam(B,atoms,y,means,charge)
-        # First fits can admit an irrelevant, nearly collinear link. Refit
-        # one-term deletions and the purely polynomial beam on equal footing.
         revisits = QuotientSupport[]
         for s in Iterators.take(proposals,role_pairs ? 0 : 18)
             for i in eachindex(s.numerator)

@@ -1,8 +1,7 @@
 using LinearAlgebra: dot, UpperTriangular
 using Statistics: std, var
+using ..SemanticVariationModule: interaction_features, ProjectionQR, factor_projection!, projection_solve
 
-# A short term is either a primitive column, or g(k*u + l*v + phase),
-# optionally multiplied by one input. Primitive columns are inputs and products.
 struct ProjectionTerm
     op::Symbol
     a::Int
@@ -200,7 +199,6 @@ end
 
 function _short_groups(P, target, terms)
     C = reduce(hcat, [first(_short_column(P, t, _initial_parameters(t))) for t in terms])
-    # An active operator may be undefined on this input for its standard start.
     valid = findall(col -> all(v -> isfinite(v) && abs(v) < 1e100, col), eachcol(C))
     isempty(valid) && return Vector{Vector{Int}}()
     if length(valid) != length(terms)
@@ -222,8 +220,6 @@ function _short_groups(P, target, terms)
             error = sum(abs2, residual)
             push!(scores, error)
             size == 3 && continue
-            # Rank a further term by its contribution after refitting the
-            # current terms. A duplicate column has no independent component.
             Q = Matrix(qr(columns).Q)
             extra = max.(0.0, 1 .- vec(sum(abs2, Q' * C; dims=1)))
             gain = abs.(C' * residual) ./ sqrt.(max.(extra, 1e-12))
@@ -293,6 +289,7 @@ function _joint_short_fit(P, y, group, limit; deadline_ns=Inf)
     stops = cumsum(lengths)
     slices = [(b-n+1):b for (b,n) in zip(stops,lengths)]
     calls = Ref(0)
+    cache = ProjectionQR(length(y),length(group)+1)
     function profile(p, G)
         calls[] += 1
         columns = [_short_column(P, t, view(p, indices); derivatives=G !== nothing)
@@ -303,7 +300,7 @@ function _joint_short_fit(P, y, group, limit; deadline_ns=Inf)
             return 1e16, zeros(length(group)+1)
         end
         A = hcat(ones(length(y)), first.(columns)...)
-        w = qr(A, ColumnNorm()) \ y
+        w = projection_solve(cache,factor_projection!(cache,A),y)
         r = A * w - y
         if G !== nothing
             for (j, t) in enumerate(group)
@@ -390,8 +387,12 @@ function short_term_projection_seed(dataset::Dataset{T}, options::AbstractOption
     X ./= transpose(scales)
     ids = collect(axes(X,2))
     if length(ids) > 6
-        strength = max.(abs.(X' * y), abs.((X.^2)' * y))
-        ids = sort(partialsortperm(strength, 1:6; rev=true))
+        screen = setdiff(round.(Int,range(1,dataset.n;length=min(512,dataset.n))),check_rows)
+        inputs = Matrix{Float64}(transpose(dataset.X[:,screen]))
+        response = Float64.(dataset.y[screen])
+        all(isfinite,inputs) && all(isfinite,response) || return nothing,0.0
+        ids = interaction_features(inputs,response)
+        isempty(ids) && return nothing,0.0
         X, scales = X[:,ids], scales[ids]
     end
     d = length(ids)
@@ -487,7 +488,6 @@ function short_term_projection_seed(dataset::Dataset{T}, options::AbstractOption
     member, phase_product_work = phase_product_seed(dataset, options; remaining=remaining-work, deadline_ns)
     work += phase_product_work
     member === nothing || return member, work
-    # Defer approximate replays until the exact-search opportunities have run.
     sort!(near; by=candidate -> (candidate[1], candidate[2]))
     if extra !== nothing
         sort!(extra; by=candidate -> (candidate[1], candidate[2]))
@@ -556,8 +556,6 @@ function _try_short_library(P, y, terms, dataset::Dataset{T}, options, ops, prim
     return nothing, work
 end
 
-# At fixed atom parameters, fit N - y*(D-1) = y. Use the true quotient for
-# ranking and optimization, since small denominators can hide an implicit error.
 function _atom_quotient(g, f, y)
     design = hcat(ones(length(y)), g, f, -y .* g)
     all(x -> isfinite(x) && abs(x) < 1e100, design) || return nothing
@@ -589,8 +587,6 @@ function _fit_atom_quotient(P, y, gterm, fterm, limit; deadline_ns=Inf)
         if G !== nothing
             h = (2 / length(y)) .* r ./ denominator
             direct = [sum(h), dot(h,g), dot(h,f), -dot(h,predicted .* g)]
-            # Differentiate the least-squares normal equations to include the
-            # profile weights' response. Reuse the pivoted QR of the four columns.
             R = UpperTriangular(fit.R)
             q = similar(direct)
             q[fit.p] = R \ (R' \ direct[fit.p])
@@ -665,8 +661,6 @@ function _short_quotient_seed(P, y, base_terms, dataset::Dataset{T}, options, op
         work += calls*fraction
         tolerance = max(2e-9,32*eps(T))
         loss <= tolerance^2 || continue
-        # Return to physical target units before emitting N and D. The outer
-        # target center distributes over both the constant and g in D.
         c = w[2] + ymid/yscale*w[4]
         use_g = abs(c) > 1e-12 * max(1,abs(w[2]),abs(ymid/yscale*w[4]))
         ng, np, nw = use_g ? ([g,f], params, [w[1],c,w[3]]) :

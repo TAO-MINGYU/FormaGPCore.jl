@@ -52,6 +52,7 @@ using ..CoreModule:
     ConstantMutationContext,
     prepare_mutation_context,
     condition_mutation!
+using ..SemanticVariationModule: semantic_variation!
 using ..ComplexityModule: compute_complexity
 using ..LossFunctionsModule: eval_loss, loss_to_cost
 using ..CoreModule.ExponentPolicyModule: exponent_policy, check_exponents
@@ -136,7 +137,6 @@ struct MutationResult{N<:AbstractExpression,P<:AbstractPopMember} <:
     num_evals::Float64
     return_immediately::Bool
 
-    # Explicit constructor with keyword arguments
     function MutationResult{_N,_P}(;
         tree::Union{_N,Nothing}=nothing,
         member::Union{_P,Nothing}=nothing,
@@ -299,7 +299,6 @@ end
     return lastindex(mutations)
 end
 
-# Go through one simulated options.annealing mutation cycle
 @inline function _fire_on_mutation_end!(
     options::AbstractOptions,
     plugin_states::Tuple,
@@ -317,9 +316,9 @@ let mutation_types = BUILTIN_MUTATION_TYPES
     @eval @inline function _dispatch_next_generation(mutation::AbstractMutation, args...)
         Base.Cartesian.@nif(
             $(length(mutation_types) + 1),
-            i -> mutation isa $(mutation_types)[i],  # COV_EXCL_LINE
-            i -> _next_generation(mutation::$(mutation_types)[i], args...),  # COV_EXCL_LINE
-            i -> _next_generation(mutation, args...),  # COV_EXCL_LINE
+            i -> mutation isa $(mutation_types)[i],
+            i -> _next_generation(mutation::$(mutation_types)[i], args...),
+            i -> _next_generation(mutation, args...),
         )
     end
 end
@@ -333,6 +332,7 @@ end
     plugin_states::Tuple,
     eval_context=nothing,
     population_for_backsolve=nothing,
+    variation=nothing,
     surrogate_state::Union{Nothing,SurrogateState,RefinementOnlyState}=nothing,
     rng::AbstractRNG=default_rng(),
 )::Tuple{
@@ -341,7 +341,6 @@ end
     parent_ref = member.ref
     num_evals = 0.0
 
-    #TODO - reconsider this
     before_cost, before_loss = member.cost, member.loss
 
     nfeatures = max_features(dataset, options)
@@ -357,15 +356,12 @@ end
 
     if (hasproperty(options, :effective_profile_search_controls) || hasproperty(options, :semantic_backprop_controls)) &&
         !any(pair -> last(pair) > 0, weights)
-        # A profile can disable every operation available for this expression.
-        # Report failure so skip_mutation_failures keeps its normal meaning.
         return (create_child(member, copy(member.tree), before_cost, before_loss, options;
             parent_ref), false, num_evals)
     end
     mutation_idx = _sample_mutation(weights; rng)
     mutation_choice = weights[mutation_idx].first
 
-    # Preserve concrete mutation dispatch through the hot path.
     return _dispatch_next_generation(
         mutation_choice,
         mutation_idx,
@@ -382,6 +378,7 @@ end
         eval_context,
         population_for_backsolve,
         surrogate_state,
+        variation,
         num_evals,
         rng,
     )
@@ -403,6 +400,7 @@ function _next_generation(
     eval_context,
     population_for_backsolve,
     surrogate_state::Union{Nothing,SurrogateState,RefinementOnlyState},
+    variation,
     num_evals::Float64,
     rng::AbstractRNG,
 )::Tuple{
@@ -435,11 +433,16 @@ function _next_generation(
         end
     end
 
-    #############################################
-    # Mutations
-    #############################################
-    # local tree
     rtree = Ref{N}()
+    if mutation_choice isa AddNodeMutation && variation !== nothing && rand(rng) < 0.65
+        child, work = semantic_variation!(variation, member, dataset, options, rng)
+        num_evals += work
+        if child !== nothing && check_constraints(child, dataset, options, curmaxsize)
+            trace_mutation_type!(tmp_trace, "add_node:semantic")
+            rtree[] = child
+            successful_mutation = true
+        end
+    end
     while (!successful_mutation) && attempts < max_attempts
         rtree[] = copy_into!(node_storage, mutation_base)
 
@@ -469,9 +472,6 @@ function _next_generation(
                 mutation_result.member isa P,
                 "Mutation result must return a `PopMember` if `return_immediately` is true"
             )
-            # Simplify/optimize mutations bypass the ordinary tree-return path.
-            # They must still pass the same dimensional gate before becoming a
-            # population member.
             immediate_member = mutation_result.member::P
             if dimension_policy(options) === :compatible
                 immediate_tree = wrap_dimensional_scale(
@@ -994,7 +994,6 @@ function mutate!(
     return MutationResult{N,P}(; tree=new_tree)
 end
 
-# Handle mutations that require early return
 function mutate!(
     new_tree::N,
     parent_member::P,
@@ -1114,4 +1113,4 @@ function mutate!(
     )
 end
 
-end  # module MutateModule
+end

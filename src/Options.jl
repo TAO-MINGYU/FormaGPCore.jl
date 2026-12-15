@@ -106,7 +106,6 @@ end
 @unstable function _build_constraints(
     constraints, @nospecialize(operators_by_degree::Tuple{Vararg{Any,D}})
 ) where {D}
-    # Expect format ((*)=>(-1, 3)), etc.
 
     is_constraints_already_done = ntuple(Val(D)) do i
         i == 1 && constraints[i] isa Vector{Int} ||
@@ -142,7 +141,6 @@ end
 )
     nested_constraints === nothing && return nested_constraints
 
-    # Check that no operator appears in multiple degrees:
     all_operators = Set()
     for ops in operators_by_degree, op in ops
         if op ∈ all_operators
@@ -154,11 +152,9 @@ end
         push!(all_operators, op)
     end
 
-    # Convert to dict:
     _nested_constraints = if nested_constraints isa Dict
         nested_constraints
     else
-        # Convert to dict:
         nested_constraints = Dict(
             [cons[1] => Dict(cons[2]...) for cons in nested_constraints]...
         )
@@ -176,7 +172,6 @@ end
         end
     end
 
-    # Lastly, we clean it up into a dict of (degree,op_idx) => max_nesting.
     return [
         let (degree, idx) = begin
                 found_degree = 0
@@ -270,12 +265,9 @@ function default_popmember_type end
     node_type, user_provided_operators, operators
 )
     if has_max_degree(node_type)
-        # The user passed a node type with an explicit max degree,
-        # so we don't override it.
         node_type
     else
         if user_provided_operators
-            # We select a degree so that we fit the number of operators
             with_max_degree(node_type, Val(length(operators)))
         else
             with_max_degree(node_type, Val(2))
@@ -309,7 +301,6 @@ const deprecated_options_mapping = Base.ImmutableDict(
     :recorder_file => :tracing_file,
 )
 
-# For static analysis tools:
 @ignore const DEFAULT_OPTIONS = ()
 
 const OPTION_DESCRIPTIONS = """- `defaults`: What set of defaults to use for `Options`. The default,
@@ -744,9 +735,6 @@ function _expand_population_profile_groups(
     isapprox(share_total, 1.0; atol=1e-10, rtol=1e-10) ||
         throw(ArgumentError("population profile group shares must sum to 1.0."))
 
-    # Normalize a value that passed the tolerance check before converting it to
-    # integer population counts. This keeps the largest-remainder arithmetic
-    # well-defined even for very large population counts.
     ideal = (shares ./ share_total) .* populations
     counts = floor.(Int, ideal)
     remaining = populations - sum(counts)
@@ -773,26 +761,19 @@ function _expand_population_profile_groups(
 end
 
 @unstable @save_kwargs DEFAULT_OPTIONS function Options(;
-    # Note: We can only `@nospecialize` on the first 32 arguments, which is why
-    #       we have to declare some of these later on.
     @nospecialize(defaults::Union{VersionNumber,Nothing} = nothing),
-    # Search options:
-    ## 1. Creating the Search Space:
     @nospecialize(operators::Union{Nothing,AbstractOperatorEnum} = nothing),
     @nospecialize(maxsize::Union{Nothing,Integer} = nothing),
     @nospecialize(maxdepth::Union{Nothing,Integer} = nothing),
     @nospecialize(expression_spec::Union{Nothing,AbstractExpressionSpec} = nothing),
-    ## 2. Setting the Search Size:
     @nospecialize(populations::Union{Nothing,Integer} = nothing),
     @nospecialize(population_profiles=nothing),
     @nospecialize(population_profile_groups=nothing),
     @nospecialize(population_size::Union{Nothing,Integer} = nothing),
     @nospecialize(ncycles_per_iteration::Union{Nothing,Integer} = nothing),
-    ## 3. The Objective:
     @nospecialize(elementwise_loss::Union{Function,SupervisedLoss,Nothing} = nothing),
     @nospecialize(loss_function::Union{Function,Nothing} = nothing),
     @nospecialize(loss_function_expression::Union{Function,Nothing} = nothing),
-    ###           [model_selection - only used in MLJ interface]
     @nospecialize(formula_type::Union{Symbol,AbstractString}=:empirical),
     @nospecialize(mutation_affinity::Symbol=:family),
     @nospecialize(mutation_affinity_strength::Real=4.0),
@@ -801,20 +782,14 @@ end
     @nospecialize(operator_generation_weights=nothing),
     @nospecialize(operator_generation_exploration=0.2),
     @nospecialize(feature_affinity=nothing),
-    ## 4. Working with Complexities:
     @nospecialize(parsimony::Union{Nothing,Real} = nothing),
     @nospecialize(constraints = nothing),
     @nospecialize(nested_constraints = nothing),
     @nospecialize(complexity_of_operators = nothing),
     @nospecialize(complexity_of_constants::Union{Nothing,Real} = nothing),
     @nospecialize(complexity_of_variables::Union{Nothing,Real,AbstractVector} = nothing),
-    ###           complexity_mapping
     @nospecialize(warmup_maxsize_by::Union{Real,Nothing} = nothing),
-    ###           use_frequency
-    ###           use_frequency_in_tournament
     @nospecialize(adaptive_parsimony_scaling::Union{Real,Nothing} = nothing),
-    ###           should_simplify
-    ## 5. Mutations:
     @nospecialize(
         operator_enum_constructor::Union{Nothing,Type{<:AbstractOperatorEnum},Function} =
             nothing
@@ -827,82 +802,30 @@ end
     crossover_probability::Union{Real,Nothing} = nothing,
     annealing::Union{Bool,Nothing} = nothing,
     alpha::Union{Nothing,Real} = nothing,
-    ###           perturbation_factor
-    ###           probability_negate_constant
-    ###           skip_mutation_failures
-    ## 6. Tournament Selection:
     tournament_selection_n::Union{Nothing,Integer} = nothing,
     tournament_selection_p::Union{Nothing,Real} = nothing,
     parent_selection::Union{Nothing,Symbol}=nothing,
     epsilon::Union{Nothing,Real}=nothing,
     epsilon_mode::Symbol=:mad,
     survival_strategy::Union{Nothing,Symbol}=nothing,
-    ## 7. Constant Optimization:
-    ###           optimizer_algorithm
-    ###           optimizer_nrestarts
-    ###           optimizer_probability
-    ###           optimizer_iterations
-    ###           optimizer_f_calls_limit
-    ###           optimizer_options
-    ###           should_optimize_constants
     child_refinement::Symbol=:safe,
     exponent_mode::Union{Nothing,Symbol}=nothing,
     exponent_range=nothing,
     exponent_max_denominator=nothing,
-    ## 8. Migration between Populations:
-    ###           migration
-    ###           hof_migration
-    ###           fraction_replaced
-    ###           fraction_replaced_hof
-    ###           topn
-    ## 9. Data Preprocessing:
-    ###           [none]
-    ## 10. Stopping Criteria:
-    ###           timeout_in_seconds
-    ###           max_evals
     early_stop_condition::Union{Function,Real,Nothing} = nothing,
-    ## 11. Performance and Parallelization:
-    ###           [others, passed to `equation_search`]
-    ###           batching
-    ###           batch_size
-    ###           turbo
-    ###           bumper
-    ###           autodiff_backend
-    ## 12. Determinism:
-    ###           [others, passed to `equation_search`]
-    ###           deterministic
-    ###           seed
-    ## 13. Monitoring:
-    ###           verbosity
-    ###           print_precision
-    ###           progress
-    ## 14. Environment:
-    ###           [none]
-    ## 15. Exporting the Results:
-    ###           [others, passed to `equation_search`]
-    ###           output_directory
-    ###           save_to_file
 
-    # Other search, but no specializations (since Julia limits us to 32!)
-    ## 1. Search Space:
-    ## 2. Setting the Search Size:
-    ## 3. The Objective:
     loss_scale::Symbol=:log,
     loss_preset::Symbol=:default,
     uncertainty_mode::Symbol=:none,
     robust_delta::Real=1.0,
     student_nu::Real=4.0,
-    ## 4. Working with Complexities:
     complexity_mapping::Union{Function,ComplexityMapping,Nothing}=nothing,
     use_frequency::Bool=true,
     use_frequency_in_tournament::Bool=true,
     should_simplify::Union{Nothing,Bool}=nothing,
-    ## 5. Mutations:
     perturbation_factor::Union{Nothing,Real}=nothing,
     probability_negate_constant::Union{Real,Nothing}=nothing,
     skip_mutation_failures::Bool=true,
-    ## 6. Tournament Selection
-    ## 7. Constant Optimization:
     optimizer_algorithm::Union{AbstractString,Optim.AbstractOptimizer}=Optim.BFGS(;
         linesearch=LineSearches.BackTracking()
     ),
@@ -912,7 +835,6 @@ end
     optimizer_f_calls_limit::Union{Nothing,Integer}=nothing,
     optimizer_options::Union{Dict,NamedTuple,Optim.Options,Nothing}=nothing,
     should_optimize_constants::Bool=true,
-    ## 8. Migration between Populations:
     migration::Bool=true,
     hof_migration::Bool=true,
     migration_policy::Symbol=:best_only,
@@ -936,12 +858,9 @@ end
     rnn_gpsr_quality_gate::Bool=true,
     rnn_gpsr_maxsize::Union{Nothing,Integer}=nothing,
     topn::Union{Nothing,Integer}=nothing,
-    ## 9. Data Preprocessing:
-    ## 10. Stopping Criteria:
     timeout_in_seconds::Union{Nothing,Real}=nothing,
     max_evals::Union{Nothing,Integer}=nothing,
     input_stream::IO=stdin,
-    ## 11. Performance and Parallelization:
     batching::Union{Bool,Symbol,Nothing}=nothing,
     batch_size::Union{Nothing,Integer}=nothing,
     surrogate_enabled::Bool=false,
@@ -961,18 +880,13 @@ end
     turbo::Bool=false,
     bumper::Bool=false,
     autodiff_backend::Union{AbstractADType,Symbol,Nothing}=nothing,
-    ## 12. Determinism:
     deterministic::Bool=false,
     seed=nothing,
-    ## 13. Monitoring:
     verbosity::Union{Integer,Nothing}=nothing,
     print_precision::Integer=5,
     progress::Union{Bool,Nothing}=nothing,
-    ## 14. Environment:
-    ## 15. Exporting the Results:
     output_directory::Union{Nothing,String}=nothing,
     save_to_file::Bool=true,
-    ## Undocumented features:
     bin_constraints=nothing,
     una_constraints=nothing,
     terminal_width::Union{Nothing,Integer}=nothing,
@@ -981,10 +895,7 @@ end
     popmember_type::Type=default_popmember_type(),
     plugins::Union{Tuple,AbstractVector}=(),
     default_plugins::Union{Nothing,Tuple,AbstractVector}=nothing,
-    ### Not search options; just construction options:
     define_helper_functions::Bool=true,
-    #########################################
-    # Deprecated args: ######################
     expression_type::Union{Nothing,Type{<:AbstractExpression}}=nothing,
     expression_options::Union{Nothing,NamedTuple}=nothing,
     node_type::Union{Nothing,Type{<:AbstractExpressionNode}}=nothing,
@@ -996,7 +907,6 @@ end
     unary_operators=nothing,
     binary_operators=nothing,
     kws...,
-    #########################################
 )
     for k in keys(kws)
         !haskey(deprecated_options_mapping, k) && error("Unknown keyword argument: $k")
@@ -1004,7 +914,6 @@ end
         if startswith(string(new_key), "deprecated_")
             Base.depwarn("The keyword argument `$(k)` is deprecated.", :Options)
             if string(new_key) != "deprecated_return_state"
-                # This one we actually want to use
                 continue
             end
         else
@@ -1013,7 +922,6 @@ end
                 :Options,
             )
         end
-        # Now, set the new key to the old value:
         #! format: off
         k == :hofMigration && (hof_migration = kws[k]; true) && continue
         k == :shouldOptimizeConstants && (should_optimize_constants = kws[k]; true) && continue
@@ -1042,7 +950,6 @@ end
                 _mutation_weights = kws[k]
                 n_fields = length(fieldnames(MutationWeights))
                 if length(_mutation_weights) < n_fields
-                    # Pad with zeros:
                     _mutation_weights = vcat(
                         _mutation_weights,
                         zeros(n_fields - length(_mutation_weights))
@@ -1121,8 +1028,6 @@ end
         )
     end
 
-    #################################
-    #### Supply defaults ############
     #! format: off
     _default_options = default_options(defaults)
     maxsize = something(maxsize, _default_options.maxsize)
@@ -1131,7 +1036,6 @@ end
     default_cycles = _default_options.ncycles_per_iteration
     if ncycles_per_iteration === nothing && timeout_in_seconds !== nothing &&
         isfinite(timeout_in_seconds) && timeout_in_seconds > 0
-        # Keep the opening pass across the islands short under a finite deadline.
         cycles = 120.0 * timeout_in_seconds / max(populations,1)
         ncycles_per_iteration = round(Int,clamp(cycles,min(24,default_cycles),default_cycles))
     else
@@ -1168,15 +1072,12 @@ end
     else
         rnn_gpsr_ncycles_per_iteration
     end
-    # Preserve the legacy field as a normalized alias for serialized options and
-    # warm-start comparisons.
     rnn_gpsr_cycles = rnn_gpsr_ncycles_per_iteration
     if !user_provided_operators
         binary_operators = something(binary_operators, _default_options.operators.ops[2])
         unary_operators = something(unary_operators, _default_options.operators.ops[1])
     end
     #! format: on
-    #################################
 
     for (name, value) in (
         (:fraction_replaced, fraction_replaced),
@@ -1290,11 +1191,9 @@ end
     1 <= rnn_gpsr_maxsize <= maxsize ||
         throw(ArgumentError("`rnn_gpsr_maxsize` must be in [1, maxsize]."))
 
-    # Make sure nested_constraints contains functions within our operator set:
     _nested_constraints = if user_provided_operators
         build_nested_constraints(; nested_constraints, operators_by_degree=operators.ops)
     else
-        # Convert binary/unary to generic format for backwards compatibility
         operators_tuple = (unary_operators, binary_operators)
         build_nested_constraints(; nested_constraints, operators_by_degree=operators_tuple)
     end
@@ -1307,8 +1206,6 @@ end
     if constraints !== nothing
         @assert all(isnothing, (bin_constraints, una_constraints))
         if user_provided_operators
-            # For generic degree interface, constraints should be handled by the generic function
-            # Don't set bin_constraints/una_constraints as they shouldn't be used
             all_operators = Set()
             for ops in operators.ops
                 for op in ops
@@ -1332,7 +1229,6 @@ end
             una_constraints = constraints
         end
     else
-        # When constraints is nothing, we might still have individual bin_constraints/una_constraints
         if user_provided_operators
             @assert(
                 all(isnothing, (bin_constraints, una_constraints)),
@@ -1369,7 +1265,6 @@ end
     node_type = with_max_degree_from_context(node_type, user_provided_operators, operators)
 
     operators = if user_provided_operators && operators isa OperatorEnum
-        # Apply opmap to user-provided operators (e.g., log -> safe_log)
         mapped_operators_by_degree = ntuple(length(operators.ops)) do i
             map(opmap, operators.ops[i])
         end
@@ -1386,7 +1281,6 @@ end
 
         build_constraints(; constraints, operators_by_degree=operators.ops)
     else
-        # Convert binary/unary to generic format for backwards compatibility
         build_constraints(;
             una_constraints,
             bin_constraints,
@@ -1411,9 +1305,6 @@ end
     maxdepth = something(maxdepth, maxsize)
 
     if define_helper_functions && !user_provided_operators
-        # We call here so that mapped operators, like `^`
-        # are correctly overloaded, rather than overloading
-        # operators like "safe_pow", etc.
         OperatorEnum(
             1 => Tuple(unary_operators),
             2 => Tuple(binary_operators);
@@ -1482,14 +1373,12 @@ end
         ))
 
     early_stop_condition = if typeof(early_stop_condition) <: Real
-        # Need to make explicit copy here for this to work:
         stopping_point = Float64(early_stop_condition)
-        Base.Fix2(<, stopping_point) ∘ first ∘ tuple # Equivalent to (l, c) -> l < stopping_point
+        Base.Fix2(<, stopping_point) ∘ first ∘ tuple
     else
         early_stop_condition
     end
 
-    # Parse optimizer options
     if !isa(optimizer_options, Optim.Options)
         optimizer_iterations = something(optimizer_iterations, 8)
         optimizer_f_calls_limit = something(optimizer_f_calls_limit, 10_000)
@@ -1845,7 +1734,6 @@ end
     end
     rnn_gpsr_seed_strategy === :legacy && !isempty(controls) &&
         throw(ArgumentError("Legacy RNN strategy does not support profile RNN overrides."))
-    # Leave the historical no-extension layout intact, including old checkpoints.
     if rnn_gpsr_seed_strategy !== :legacy || !isempty(controls)
         options = RNNSeedOptions(options, (; rnn_gpsr_seed_strategy,
             rnn_gpsr_diversity_fraction=Float64(rnn_gpsr_diversity_fraction), rnn_profile_controls=controls))
@@ -1860,18 +1748,14 @@ function default_options(@nospecialize(version::Union{VersionNumber,Nothing} = n
     version isa VersionNumber &&
         version < v"1.0.0" &&
         return (;
-            # Creating the Search Space
             operators=OperatorEnum(((), (+, -, /, *))),
             maxsize=20,
-            # Setting the Search Size
             populations=15,
             population_size=33,
             ncycles_per_iteration=550,
-            # Working with Complexities
             parsimony=0.0032,
             warmup_maxsize_by=0.0,
             adaptive_parsimony_scaling=20.0,
-            # Mutations
             mutation_weights=_mutation_weights(;
                 mutate_constant=0.048,
                 mutate_operator=0.47,
@@ -1892,34 +1776,27 @@ function default_options(@nospecialize(version::Union{VersionNumber,Nothing} = n
             alpha=0.1,
             perturbation_factor=0.076,
             probability_negate_constant=0.01,
-            # Parent selection and survival
             tournament_selection_n=12,
             tournament_selection_p=0.86,
             parent_selection=LEGACY_PARENT_SELECTION,
             survival_strategy=LEGACY_SURVIVAL_STRATEGY,
-            # Migration between Populations
             fraction_replaced=0.00036,
             fraction_replaced_hof=0.035,
             fraction_replaced_guesses=0.001,
             topn=12,
-            # Performance and Parallelization
             batching=false,
             batch_size=50,
         )
 
     defaults = (;
-        # Creating the Search Space
         operators=OperatorEnum(((), (+, -, /, *))),
         maxsize=30,
-        # Setting the Search Size
         populations=31,
         population_size=27,
         ncycles_per_iteration=380,
-        # Working with Complexities
         parsimony=0.0,
         warmup_maxsize_by=0.0,
         adaptive_parsimony_scaling=1040.0,
-        # Mutations
         mutation_weights=_mutation_weights(;
             mutate_constant=0.0346,
             mutate_operator=0.293,
@@ -1940,20 +1817,14 @@ function default_options(@nospecialize(version::Union{VersionNumber,Nothing} = n
         alpha=3.17,
         perturbation_factor=0.129,
         probability_negate_constant=0.00743,
-        # Parent selection and survival
         tournament_selection_n=15,
         tournament_selection_p=0.982,
         parent_selection=DEFAULT_PARENT_SELECTION,
         survival_strategy=DEFAULT_SURVIVAL_STRATEGY,
-        # Migration between Populations
         fraction_replaced=0.00036,
-        ## ^Note: the optimal value found was 0.00000425,
-        ## but I thought this was a symptom of doing the sweep on such
-        ## a small problem, so I increased it to the older value of 0.00036
         fraction_replaced_hof=0.0614,
         fraction_replaced_guesses=0.001,
         topn=12,
-        # Performance and Parallelization
         batching=false,
         batch_size=50,
     )

@@ -65,7 +65,6 @@ function generation_weights(weights, options)
         isempty(values) && continue
         maximum(values) > 0 || throw(ArgumentError(
             "operator_generation_weights must have positive total weight for each arity."))
-        # Scale before summing so large finite user weights cannot overflow.
         values ./= maximum(values)
         values ./= sum(values)
         result[Int(arity)] = values

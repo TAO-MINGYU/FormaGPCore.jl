@@ -11,8 +11,6 @@ using FormaGPCore.SymbolicRegression.ChildOptimizationModule: ParametricNode
     dataset = SR.Dataset(reshape(collect(-2.0:2.0), 1, :), collect(-2.0:2.0))
     expression(node) = SR.create_expression(node, options, dataset)
 
-    # The predictions are an independent witness that these inactive-field
-    # differences do not describe changes to the represented expression.
     function check_same(a, b)
         ea, eb = expression(a), expression(b)
         pa, ca = SR.eval_tree_array(ea, dataset.X, options)
@@ -54,8 +52,6 @@ using FormaGPCore.SymbolicRegression.ChildOptimizationModule: ParametricNode
         setfield!(right, :val, Inf)
         check_same(left, right)
     end
-    # The pinned DynamicExpressions version constructs parameter leaves by
-    # setting their initialized kind/index fields, as its own tests do.
     function parameter_node(index)
         node = ParametricNode(Float64; val=0.0)
         node.constant = false
@@ -146,8 +142,6 @@ end
         loss_scale=:linear, parsimony=0.0, maxsize=128, save_to_file=false, kws...)
     parse_tree(text, options, T=Float64) = SR.parse_expression(text;
         operators=options.operators, variable_names=["x1", "x2"], node_type=SR.Node{T,2})
-    # Dataset starts with a placeholder baseline. Mirror the real search's
-    # update_baseline_loss! initialization before exercising the phase entry.
     initialized(data, options) = (LF.update_baseline_loss!(data, options); data)
     phase_delta(T) = sqrt(eps(T)) / T(100)
     counter = SR.UtilsModule.pseudo_time[]
@@ -180,8 +174,6 @@ end
                             (original.cost, original.loss, original.birth, original.ref, original.parent)
                     end
                 end
-                # Common power-of-two scaling keeps the gate, including below
-                # the separate cost normalization's 0.01 baseline floor.
                 @test outcomes == fill(near ? 1.0 : 0.0, 3)
             end
 
@@ -229,8 +221,6 @@ end
                 refined, work = CH._refine_trig_phase(data, member, unsupported, unsupported.maxsize, nothing)
                 @test work == 0.0 && CH._same_expression(refined.tree, original.tree)
             end
-            # The public constructor rejects preset/custom-loss combinations;
-            # exercise the positive gate with the legal native :l2 preset.
             @test_throws ArgumentError make_options(; loss_preset=:l2, elementwise_loss=L1DistLoss())
             options = make_options(; loss_preset=:l2)
             X = zeros(1, 4)
@@ -245,7 +235,6 @@ end
 
         @testset "Signed mappings retain typed affine frequency" begin
             options = make_options()
-            # Independent trig oracles cover all quarter turns and a negative phase.
             for T in (Float32, Float64), frequency in (3, -3),
                 (name, targets, signs) in (("sin", (sin, cos, sin, cos, cos), (1, 1, -1, -1, -1)),
                     ("cos", (cos, sin, cos, sin, sin), (1, -1, -1, 1, 1)))
@@ -306,9 +295,6 @@ end
                 @test data.X == arrays[1] && data.y == arrays[2] && isequal(data.weights, arrays[3])
             end
 
-            # Ordinary package load and the actual refine_child entrypoint are used.
-            # x/3 retains the correctly rounded affine coefficient, not bitwise
-            # original division arithmetic; the native objective decides acceptance.
             for T in (Float32, Float64)
                 options = make_options()
                 X = reshape(T.(range(-1.0, 1.0; length=32)), 1, :)
@@ -361,7 +347,6 @@ end
             @test parent.loss / data.baseline_loss <= eps(Float64)
             refined, work = SR.refine_child(data, parent, tree, parent.cost, parent.loss, options;
                 rng=MersenneTwister(64))
-            # The first phase needs a sign and is not smaller; try the second.
             @test work == 1.0
             @test refined.loss < parent.loss
             @test CH._same_expression(refined.tree, parse_tree("sin(x1 + $(Float64(pi))) + cos(x1)", options))
@@ -381,10 +366,8 @@ end
             @test refined === member && CH._same_expression(refined.tree, original.tree)
             @test (refined.cost, refined.loss, getfield(refined, :complexity)) ==
                 (original.cost, original.loss, getfield(original, :complexity))
-            # Removing only the second phase would match the target. It was not tried.
             @test sum(abs2, sin.(x .+ 0.4) .+ cos.(x) .- data.y) == 0.0
 
-            # A real arbitrary phase is rejected even if the size penalty drops.
             options = make_options(; parsimony=1.0e6)
             data = initialized(SR.Dataset(X, sin.(2 .* x .+ 0.37)), options)
             tree = parse_tree("sin(2.0 * x1 + 0.37)", options)
@@ -397,7 +380,6 @@ end
             @test work == 1.0 && CH._same_expression(refined.tree, original.tree)
             @test (refined.cost, refined.loss) == (original.cost, original.loss)
 
-            # Even an exactly fitted custom objective is outside phase cleanup.
             throws, calls = Ref(false), Ref(0)
             throwing_objective = function(tree, data, options)
                 calls[] += 1
@@ -428,8 +410,6 @@ end
                 @test valid
                 return initialized(SR.Dataset(X, prediction), options)
             end
-            # No phase: affine rebuilding alone must not become a new feature.
-            # Zero frequency and nonlinear/multivariate arguments are also skipped.
             for text in ("sin(x1 + x1 + x1)", "sin(0.0 * x1 + 0.1)",
                     "sin(x1 * x1 + 0.1)", "sin(x1 + x2 + 0.1)")
                 options = make_options()
@@ -457,7 +437,6 @@ end
             options = make_options()
             tree = parse_tree("sin(x1 + 0.01)", options)
             data = fitted_data(tree, options)
-            # Guards use the original tree, before copying can break shared nodes.
             shared = SR.Node(Float64; op=1, l=SR.get_tree(tree), r=SR.get_tree(tree))
             nonfinite = SR.Node(Float64; val=Inf)
             huge = copy(SR.get_tree(tree))
@@ -467,8 +446,6 @@ end
             for root in (shared, nonfinite, huge)
                 guarded = CH.with_contents(tree, root)
                 @test !SA.bounded_unshared_tree(SR.get_tree(guarded))
-                # No score is invented: use the already evaluated child's stored
-                # scores solely to verify this data-free structural early return.
                 member = SR.PopMember(data, tree, options; deterministic=true)
                 setfield!(member, :tree, guarded)
                 refined, work = CH._refine_trig_phase(data, member, options, options.maxsize, nothing)
@@ -484,8 +461,6 @@ end
                     rng=MersenneTwister(65))
                 @test work == 0.0 && CH._same_expression(refined.tree, original)
             end
-            # The exact helper and the population path must not delete phases or
-            # reuse an old loss for this approximate change.
             tree = parse_tree("sin(x1 + 0.01)", options)
             data = fitted_data(tree, options)
             @test CH._same_expression(CH.simplify_child_tree(tree, options), tree)

@@ -13,7 +13,6 @@ using ..CoreModule.ExponentPolicyModule: check_exponents
 using ..ComplexityModule: compute_complexity, past_complexity_limit
 using ..DimensionalAnalysisModule: infer_dimension_static
 
-# Generic operator complexity checking for any degree
 function flag_operator_complexity(
     tree::AbstractExpressionNode, degree::Int, op::Int, cons, options::AbstractOptions
 )::Bool
@@ -35,22 +34,19 @@ function _check_operator_constraints(
 end
 
 function count_max_nestedness(tree, degree, op)
-    # TODO: Update this to correctly share nodes
     nestedness = tree_mapreduce(
-        t -> 0,  # Leafs
-        t -> (t.degree == degree && t.op == op) ? 1 : 0,  # Branches
-        (p, c...) -> p + max(c...),  # Reduce
+        t -> 0,
+        t -> (t.degree == degree && t.op == op) ? 1 : 0,
+        (p, c...) -> p + max(c...),
         tree;
         break_sharing=Val(true),
     )
-    # Remove count of self:
     is_self = tree.degree == degree && tree.op == op
     return nestedness - (is_self ? 1 : 0)
 end
 
 """Check if there are any illegal combinations of operators"""
 function flag_illegal_nests(tree::AbstractExpressionNode, options::AbstractOptions)::Bool
-    # We search from the top first, then from child nodes at end.
     nested_constraints = options.nested_constraints
     isnothing(nested_constraints) && return false
     any(tree) do subtree

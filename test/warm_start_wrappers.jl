@@ -32,7 +32,6 @@ using FormaGPCore, Test
         end
     end
 
-    # An inner policy remains a real wrapper, not just its unwrapped Options.
     exponent(; bounds=(-2., 2.)) = SR.Options(;
         binary_operators=(+, ^), unary_operators=(), default_plugins=(),
         save_to_file=false, exponent_mode=:integer, exponent_range=bounds,

@@ -54,7 +54,6 @@ julia> split_string("abcdefgh", 3)
 """
 function split_string(s::AbstractString, n::Integer)
     length(s) <= n && return [s]
-    # Due to unicode characters, need to split only at valid indices:
     I = eachindex(s) |> collect
     return [s[I[i]:I[min(i + n - 1, end)]] for i in 1:n:length(s)]
 end
@@ -72,7 +71,6 @@ end
 @inline Base.eltype(::MutableTuple{S,T}) where {S,T} = T
 Base.@propagate_inbounds function Base.getindex(v::MutableTuple, i::Integer)
     T = eltype(v)
-    # Trick from MArray.jl
     return GC.@preserve v unsafe_load(
         Base.unsafe_convert(Ptr{T}, pointer_from_objref(v)), i
     )
@@ -130,8 +128,6 @@ function _bottomk!(x, minval, indmin)
     return nothing
 end
 
-# Thanks Chris Elrod
-# https://discourse.julialang.org/t/why-is-minimum-so-much-faster-than-argmin/66814/9
 function findmin_fast(x::AbstractVector{T}) where {T}
     indmin = 1
     minval = typemax(T)
@@ -183,18 +179,14 @@ function _save_kwargs(log_variable::Symbol, fdef::Expr)
     def = splitdef(fdef)
     kwargs = copy(def[:kwargs])
     kwargs = map(kwargs) do k
-        # If it's a macrocall for @nospecialize
         if k.head == :macrocall && string(k.args[1]) == "@nospecialize"
-            # Find the actual argument - it's the last non-LineNumberNode argument
             inner_arg = last(filter(arg -> !(arg isa LineNumberNode), k.args))
             return inner_arg
         end
         return k
     end
     kwargs = filter(kwargs) do k
-        # Filter ...:
         k.head == :... && return false
-        # Filter other deprecated kwargs:
         startswith(string(first(k.args)), "deprecated") && return false
         return true
     end
@@ -235,8 +227,6 @@ function Base.setindex!(cache::PerTaskCache{T}, value) where {T}
     return value
 end
 
-# https://discourse.julialang.org/t/performance-of-hasmethod-vs-try-catch-on-methoderror/99827/14
-# Faster way to catch method errors:
 @enum IsGood::Int8 begin
     Good
     Bad

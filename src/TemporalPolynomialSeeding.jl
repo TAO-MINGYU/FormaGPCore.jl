@@ -22,8 +22,6 @@ function _matches_centered_derivative(dataset)
     return false
 end
 
-# Average the local interpolant over the two sampling intervals spanned by
-# the verified central difference. The offset is already in units of sample steps.
 function _integrated_basis(basis, radius)
     offsets = -radius:radius
     moment_matrix = [Float64(offset)^degree for degree in 0:(2 * radius), offset in offsets]
@@ -40,8 +38,6 @@ end
 function _temporal_supports(record, basis, target)
     nterms = size(basis, 2)
 
-    # Remove the least supported coefficient on the backward path. The row
-    # norms of the inverse triangular factor account for correlated columns.
     support = collect(1:nterms)
     while !isempty(support)
         columns = @view basis[:, support]
@@ -56,7 +52,6 @@ function _temporal_supports(record, basis, target)
         deleteat!(support, fit.p[weakest])
     end
 
-    # Extend the forward path using gains after projecting out selected terms.
     empty!(support)
     residual = target
     projected = basis
@@ -103,8 +98,6 @@ function temporal_polynomial_seed(dataset::Dataset, options::AbstractOptions)
     degree = findlast(d -> binomial(nfeatures + d, d) <= width, 1:4)
     degree !== nothing && _matches_centered_derivative(dataset) || return nothing, 0.0
 
-    # The integral dictionary operates on contiguous rows, without resampling
-    # the time grid. The final candidate is evaluated on every training row.
     inputs = Matrix{Float64}(transpose(dataset.X[:, 1:nrows]))
     target = Float64.(dataset.y[1:nrows])
     scales = vec(maximum(abs, inputs; dims=1))
@@ -148,8 +141,6 @@ function temporal_polynomial_seed(dataset::Dataset, options::AbstractOptions)
         previous = integrated
     end
 
-    # Establish the error band using the best legal tree. An unrepresentable
-    # support cannot prevent the proposal of a valid next-best support.
     sort!(fits; by=fit -> (fit.error, fit.raw_error))
     best_error = Inf
     best_terms = typemax(Int)

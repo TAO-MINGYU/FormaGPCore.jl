@@ -151,8 +151,6 @@ end
 @inline offspring_gate(state) = state
 @inline offspring_gate(::RefinementOnlyState) = nothing
 
-# Full content, including SubDataset indices and uncertainty metadata. Serialization
-# is only an in-search fingerprint, never a persistent/cross-version cache format.
 function _context(dataset, options)
     io = IOBuffer()
     serialize(io, (dataset, options))
@@ -167,8 +165,6 @@ function _probes(dataset, requested)
     end
     positive = findall(>(0), dataset.weights)
     isempty(positive) && return Int[], Float64[]
-    # Stratify in cumulative objective weight; a heavy observation cannot be
-    # missed merely because its row lies between two evenly spaced probes.
     cumulative = cumsum(Float64.(dataset.weights[positive]))
     probe_count = min(requested, length(positive))
     positions = [(i - 0.5) * last(cumulative) / probe_count for i in 1:probe_count]
@@ -197,8 +193,6 @@ function create_surrogate_state(dataset::Dataset, options::AbstractOptions;
     if !isfinite(scale) || scale <= eps(Float64) * abs(center)
         scale = isfinite(abs(center)) && abs(center) > 0 ? Float64(abs(center)) : 1.0
     end
-    # A custom loss may depend on hidden mutable state. It can still learn in a
-    # dispatch, but cannot safely share labels with other processes/dispatches.
     shareable = isnothing(options.loss_function) && isnothing(options.loss_function_expression) &&
         options.elementwise_loss isa SupervisedLoss
     context = try
@@ -225,8 +219,6 @@ function create_surrogate_state(dataset::Dataset, options::AbstractOptions;
     return state
 end
 
-# This method makes the default-off hot path a no-op, rather than a caught
-# MethodError for every ordinary mutation and both crossover children.
 @inline surrogate_features(tree, dataset, options, ::Nothing, complexity) = nothing
 function surrogate_features(tree::Union{AbstractExpression,AbstractExpressionNode},
     dataset::Dataset, options::AbstractOptions, state::SurrogateState, complexity::Integer)
@@ -288,7 +280,6 @@ function surrogate_predict(state::SurrogateState, features::Vector{Float64}, opt
     k = min(Int(_option(options, :surrogate_neighbors, 8)), n)
     selected = partialsortperm!(resize!(state.neighbor_indices, n), state.distances, 1:k)
     nearest = state.distances[first(selected)]
-    # Relative weights avoid overflow near a training observation.
     weights = resize!(state.neighbor_weights, k)
     @inbounds for j in eachindex(selected)
         weights[j] = sqrt(nearest / state.distances[selected[j]])
@@ -366,7 +357,6 @@ function surrogate_parent_cost(state::SurrogateState, member, dataset, options)
         _remember_cost!(state, member.tree, values...)
         values
     end
-    # Bound retained dead members even if a custom population changes wholesale.
     length(state.parents) >= 2 * state.max_samples && empty!(state.parents)
     state.parents[member] = (signature, Float64(cost), Float64(loss))
     return cost
@@ -406,8 +396,6 @@ end
 @inline finish_surrogate_evaluation!(::Nothing, decision, tree, dataset, options, complexity, cost, loss, raw_cost=nothing) = nothing
 function finish_surrogate_evaluation!(state::SurrogateState, decision, tree, dataset, options, complexity, cost, loss, raw_cost=nothing)
     _remember_cost!(state, tree, cost, loss)
-    # Never train a changed tree against the old phenotype. A failed feature
-    # extraction discards this extra sample while preserving the raw observation.
     if !state.bypass && isfinite(cost) && isfinite(loss)
         features = decision.tree_signature != 0 && hash(tree) == decision.tree_signature ?
             decision.features : _safe_features(state, tree, dataset, options, complexity)
@@ -476,7 +464,6 @@ function merge_surrogate_reports(snapshot::Union{Nothing,SurrogateSnapshot},
     costs = snapshot === nothing ? Float64[] : copy(snapshot.costs)
     losses = snapshot === nothing ? Float64[] : copy(snapshot.losses)
     contexts = snapshot === nothing ? ContextKey[] : copy(snapshot.contexts)
-    # Feature vectors are read-only for the lifetime of this merge-local set.
     seen = Set{Tuple{ContextKey,Vector{Float64},Float64,Float64}}()
     for i in eachindex(features)
         push!(seen, (contexts[i], features[i], costs[i], losses[i]))

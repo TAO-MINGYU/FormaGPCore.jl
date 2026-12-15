@@ -1,6 +1,4 @@
 using Random: seed!
-# Regression contracts for true-label surrogate gating. Full searches and
-# operation-count probes supplement the small independent KNN reference below.
 const SG = FormaGPCore.SymbolicRegression.SurrogateModule
 const SGS = FormaGPCore.SymbolicRegression
 sg_options(; kws...) = SGS.Options(; binary_operators=(+, *, -), unary_operators=(),
@@ -44,7 +42,6 @@ end
     @test copied.costs == snap.costs
     copied.features[1][1] += 17
     @test copied.features[1] != snap.features[1]
-    # A one-element content change outside the probe still invalidates labels.
     for changed in (:X,:y,:weights,:extra,:baseline)
         d = if changed == :weights
             SGS.Dataset(copy(data.X),copy(data.y);weights=ones(data.n))
@@ -86,7 +83,6 @@ end
         ss = SG.create_surrogate_state(d,o)
         @test SG.surrogate_features(tree,d,o,ss,3) ≈ f
     end
-    # Partial selection is checked against a full-sort reference on random data.
     rng = MersenneTwister(810)
     for i in 1:80
         SG.observe_surrogate!(s,randn(rng,length(f)),rand(rng),rand(rng))
@@ -104,7 +100,6 @@ end
     SG.observe_surrogate!(exact,f,100.0,100.0)
     @test SG.surrogate_predict(exact,f,o) == (50.0,50.0)
     @test isinf(last(SG.surrogate_predict(exact,f .+ 1e9,o)))
-    # Complex phenotypes retain both components, never collapse to a sentinel.
     cd = SGS.Dataset(complex.(data.X),complex.(data.y);variable_names=["x1"])
     cs = SG.create_surrogate_state(cd,o)
     cf = SG.surrogate_features(sg_tree("x1",o;T=ComplexF64),cd,o,cs,1)
@@ -153,14 +148,12 @@ end
     SG.observe_surrogate!(s,f,-1.0,-1.0)
     sg_calibrate!(s,tree,data,o,-1.0)
     @test SG.consider_surrogate!(s,tree,data,o,1,-1.0).evaluate
-    # Warmup alone is insufficient: unseen prediction error must be audited.
     s = SG.create_surrogate_state(data,o)
     SG.observe_surrogate!(s,f,10.0,10.0)
     @test SG.consider_surrogate!(s,tree,data,o,1,0.0).evaluate
     for _ in 1:8
         d = SG.SurrogateDecision(true,f,10.0,0.0,true,1.0)
         SG.record_surrogate_evaluation!(s,d,10.0,10.0)
-        # Refinement rescues this candidate: the error band must include it.
         SG.finish_surrogate_evaluation!(s,d,sg_tree("x1 * 0.0",o),data,o,3,0.0,0.0)
     end
     @test s.error_bound == 10.0
@@ -271,10 +264,8 @@ end
     @test state.proposals == state.candidate_evaluations == 2
     @test state.pair_overrides == 1
     @test state.skipped == 0
-    # Calibration cached the exact good child. Its sibling needs a fresh score.
     @test state.candidate_cache_hits == 1
     @test evals == 1.0
-    # Custom objectives keep current-dispatch learning but export no unsafe labels.
     custom_loss(tree,dataset,options) = sum(abs2,dataset.y)/dataset.n
     custom = sg_options(loss_function=custom_loss)
     local_state = SG.create_surrogate_state(data,custom)
@@ -298,7 +289,6 @@ end
     child = SGS.PopMember(data,SGS.Node(;val=2.0),o;deterministic=true)
     decision = SG.SurrogateDecision(true,nothing,nothing,nothing)
     SG.record_surrogate_evaluation!(state,decision,child.cost,child.loss,child.tree)
-    # A distinct member with equal tree content need not evaluate again.
     other = deepcopy(child)
     @test SG.surrogate_parent_cost(state,other,data,o) == child.cost
     @test state.reference_evaluations == 0

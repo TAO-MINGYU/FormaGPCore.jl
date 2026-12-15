@@ -32,15 +32,11 @@ function _triple_product_fits(P,X,Q,target,y,atoms,B,primitive,charge)
         (isempty(lhs) || isempty(rhs) || isempty(others)) && continue
         pairs=[(a,b) for a in lhs for b in rhs]
         charge(length(y)*length(pairs)*length(others))
-        # Centered correlation of y with every complete three-factor product.
-        # Matrix products give its centered norm and its inner product
-        # without allocating a sample vector for every triple.
         H=hcat((view(B,:,a).*view(B,:,b) for (a,b) in pairs)...)
         C=B[:,others]
         sums=H'*C
         variance=(H.^2)'*(C.^2).-sums.^2/length(y)
         gain=(H'*(C.*centered)).^2 ./ max.(variance,1e-18)
-        # Keep operator and coordinate alternatives even for similar starts.
         seen=Set{Tuple{Symbol,Symbol,Symbol,Int}}()
         perm=partialsortperm(vec(gain),1:min(240,length(gain));rev=true)
         for id in perm
@@ -69,8 +65,6 @@ function _triple_product_fits(P,X,Q,target,y,atoms,B,primitive,charge)
     return first(fits,min(8,length(fits)))
 end
 
-# A logarithm's phase scale adds a constant to its output. Move that
-# constant into the two existing readout coefficients before making the tree.
 function _triple_product_tree(dataset,options,ops,primitive,scales,fit,bg,mid,amp)
     parent,last=fit.branches
     if last.term.op===:log
@@ -147,7 +141,6 @@ function triple_product_seed(dataset::Dataset{T},options::AbstractOptions;
             i,j=primitive[branch.term.a]
             branch.term.kind===:single && (j==0 || i==j)
         end
-        # Broaden the intercepts of links with a restricted input domain.
         dom=filter(b->b.term.op in (:sqrt,:log,:inv),atoms)
         for h in dom,q in (1.4,3.2)
             push!(atoms,ResidualBranch(h.term,[h.p[1],h.p[2]+q],Int[]))

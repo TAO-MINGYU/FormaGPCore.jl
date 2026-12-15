@@ -50,7 +50,6 @@ abstract type AbstractSymbolicRegressor <: MMI.Deterministic end
 abstract type AbstractSingletargetSRRegressor <: AbstractSymbolicRegressor end
 abstract type AbstractMultitargetSRRegressor <: AbstractSymbolicRegressor end
 
-# For static analysis tools:
 @ignore mutable struct SRRegressor <: AbstractSingletargetSRRegressor
     selection_method::Function
 end
@@ -58,8 +57,6 @@ end
     selection_method::Function
 end
 
-# TODO: To reduce code re-use, we could forward these defaults from
-#       `equation_search`, similar to what we do for `Options`.
 
 """Generate an `SRRegressor` struct containing all the fields in `Options`."""
 function modelexpr(
@@ -87,15 +84,12 @@ function modelexpr(
             dimensions_type::Type{D} = SymbolicDimensions{DEFAULT_DIM_BASE_TYPE}
         end)
     #! format: on
-    # TODO: store `procs` from initial run if parallelism is `:multiprocessing`
     fields = last(last(struct_def.args).args).args
 
-    # Add everything from `Options` constructor directly to struct:
     for (i, option) in enumerate(DEFAULT_OPTIONS)
         insert!(fields, i, Expr(:(=), option.args...))
     end
 
-    # We also need to create the `get_options` function, based on this:
     constructor = :(Options(;))
     constructor_fields = last(constructor.args).args
     for option in DEFAULT_OPTIONS
@@ -129,7 +123,6 @@ function get_options(::AbstractSymbolicRegressor) end
 eval(modelexpr(:SRRegressor, :AbstractSingletargetSRRegressor))
 eval(modelexpr(:MultitargetSRRegressor, :AbstractMultitargetSRRegressor))
 
-# These are exactly the same but have fewer iterations
 eval(modelexpr(:SRTestRegressor, :AbstractSingletargetSRRegressor; default_niterations=1))
 eval(modelexpr(:MultitargetSRTestRegressor, :AbstractMultitargetSRRegressor; default_niterations=1))
 #! format: on
@@ -180,14 +173,12 @@ Base.@kwdef struct SRFitResult{
     types::TYPES
 end
 
-# Cleaning already taken care of by `Options` and `equation_search`
 function full_report(
     m::AbstractSymbolicRegressor,
     fitresult::SRFitResult;
     v_with_strings::Val{with_strings}=Val(true),
 ) where {with_strings}
     _, hof = fitresult.state
-    # TODO: Adjust baseline loss
     formatted = format_hall_of_fame(hof, fitresult.options)
     equation_strings = if with_strings
         get_equation_strings_for(
@@ -216,7 +207,6 @@ end
 
 MMI.clean!(::AbstractSymbolicRegressor) = ""
 
-# TODO: Enable `verbosity` being passed to `equation_search`
 function MMI.fit(m::AbstractSymbolicRegressor, verbosity, X, y, w=nothing)
     return MMI.update(m, verbosity, nothing, nothing, X, y, w)
 end
@@ -238,7 +228,6 @@ end
 function _update(
     m, verbosity, old_fitresult::Union{SRFitResult,Nothing}, old_cache, X, y, w, options
 )
-    # To speed up iterative fits, we cache the types:
     types = if isnothing(old_fitresult)
         SRFitResultTypes()
     else
@@ -286,7 +275,6 @@ function _update(
         verbosity=verbosity,
         logger=m.logger,
         guesses=m.guesses,
-        # Help out with inference:
         v_dim_out=isa(m, AbstractSingletargetSRRegressor) ? Val(1) : Val(2),
     )
     fitresult = SRFitResult(;
@@ -330,13 +318,6 @@ function clean_dimensions(dimensions::Vector)
     return dimensions
 end
 
-# Native replacements for MMI's data utilities, which are stubs unless
-# MLJBase is loaded. Arrays and NamedTuple tables are handled here so the
-# interface works without MLJBase; other table types fall through to MMI.
-# Hooks extended by SymbolicRegressionTablesExt. Any third-party table type
-# (DataFrames, StructArrays, ...) comes from a package that itself depends
-# on Tables.jl, so the extension is guaranteed active whenever such an
-# object can exist.
 function _tables_istable end
 function _tables_colnames end
 function _tables_columns end
@@ -347,11 +328,10 @@ is_extension_loaded(::Val) = false
 _has_tables_ext() = is_extension_loaded(Val(:Tables))
 
 function _istable(X::AbstractArray)
-    # Exotic array types (e.g. StructArrays) can still be Tables.jl tables.
     _has_tables_ext() && return _tables_istable(X)
     return false
 end
-_istable(::AbstractVector{<:NamedTuple}) = true  # row table
+_istable(::AbstractVector{<:NamedTuple}) = true
 _istable(X::NamedTuple) = all(Base.Fix2(isa, AbstractVector), values(X))
 function _istable(X)
     _has_tables_ext() && return _tables_istable(X)
@@ -365,8 +345,6 @@ function _colnames(X)
     return collect(MMI.schema(X).names)
 end
 
-# Materialize a table's columns once, so sources that can only be
-# traversed a single time survive the separate `_matrix`/`_colnames` calls.
 function _columns(X)
     (X isa NamedTuple || X isa AbstractVector{<:NamedTuple}) && return X
     _has_tables_ext() && return _tables_columns(X)
@@ -375,9 +353,8 @@ end
 
 function _matrix(X; transpose::Bool=false)
     if X isa AbstractVector{<:NamedTuple}
-        # Fetch by name: rows may order their fields differently.
         names = keys(first(X))
-        Xm_t = stack(row -> collect(map(Base.Fix1(getproperty, row), names)), X)  # features x rows
+        Xm_t = stack(row -> collect(map(Base.Fix1(getproperty, row), names)), X)
         return transpose ? Xm_t : permutedims(Xm_t)
     end
     Xm = if X isa NamedTuple && _istable(X)
@@ -397,8 +374,6 @@ function _table(out_matrix::AbstractMatrix; names, prototype)
     if prototype isa NamedTuple
         return NamedTuple{syms}(Tuple(collect(col) for col in eachcol(out_matrix)))
     elseif _has_tables_ext()
-        # Mirrors MLJBase's `table` exactly (MatrixTable when `prototype` is
-        # `nothing`, else the prototype's materializer).
         return _tables_table(out_matrix; names, prototype)
     elseif prototype === nothing
         return NamedTuple{syms}(Tuple(collect(col) for col in eachcol(out_matrix)))
@@ -461,7 +436,6 @@ function validate_dimensions(X_dimensions, old_X_dimensions)
     return nothing
 end
 
-# TODO: Test whether this conversion poses any issues in data normalization...
 function dimension_with_fallback(q::UnionAbstractQuantity{T}, ::Type{D}) where {T,D}
     return dimension(convert(Quantity{T,D}, q))::D
 end
@@ -715,10 +689,6 @@ end
 function choose_best(;
     trees, losses::Vector{L}, scores, complexities, options=nothing
 ) where {L<:LOSS_TYPE}
-    # Same as in PySR:
-    # https://github.com/MilesCranmer/PySR/blob/e74b8ad46b163c799908b3aa4d851cf8457c79ef/pysr/sr.py#L2318-L2332
-    # threshold = 1.5 * minimum_loss
-    # Then, we get max score of those below the threshold.
     if !isnothing(options) && options.loss_scale == :linear
         return argmin(losses)
     end
@@ -766,7 +736,6 @@ const input_scitype = Union{
     MMI.Table(MMI.Continuous, MMI.Count),
 }
 
-# TODO: Allow for Count data, and coerce it into Continuous as needed.
 for model in [:SRRegressor, :SRTestRegressor]
     @eval begin
         MMI.metadata_model(
@@ -804,7 +773,6 @@ function tag_with_docstring(model_name::Symbol, description::String, bottom_matt
     # Hyper-parameters
     """
 
-    # TODO: These ones are copied (or written) manually:
     append_arguments = """- `niterations::Int=10`: The number of iterations to perform the search.
         More iterations will improve the results.
     - `parallelism=:multithreading`: What parallelism mode to use.
@@ -876,12 +844,10 @@ function tag_with_docstring(model_name::Symbol, description::String, bottom_matt
     $(bottom_matter)
     """
 
-    # Remove common indentation:
     docstring = replace(docstring, r"^    " => "")
     extra_arguments = replace(append_arguments, r"^    " => "")
     bottom = replace(bottom, r"^    " => "")
 
-    # Add parameter descriptions:
     docstring = docstring * OPTION_DESCRIPTIONS
     docstring = docstring * extra_arguments
     docstring = docstring * bottom
@@ -890,7 +856,6 @@ function tag_with_docstring(model_name::Symbol, description::String, bottom_matt
     end
 end
 
-#https://arxiv.org/abs/2305.01582
 eval(
     tag_with_docstring(
         :SRRegressor,

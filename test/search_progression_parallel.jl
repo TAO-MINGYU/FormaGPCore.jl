@@ -20,8 +20,6 @@ function RNGProbeSR.on_cycle_start!(::Nothing,plugin::ProgressionOverlap,
         return nothing
     end
     if entry < 2
-        # Initialization is already joined. Yielding here avoids imposing an
-        # artificial scheduler dependency before the actual busy-work proof.
         deadline = time_ns() + UInt64(10_000_000_000)
         while plugin.entered[] < 2 && time_ns() < deadline
             yield()
@@ -79,8 +77,6 @@ end
         return nothing
     end
     try
-        # This call returns only after its complete budget is received. The same
-        # plugin/options types warm the head and worker paths without a barrier.
         warm = progression_probe(niterations=1,parallelism=:multithreading,surrogate_enabled=true,
             plugins=(overlap,captured),population_profiles=profiles)
         println((;phase=:unarmed,entries=overlap.entered[],threads=copy(overlap.threads),
@@ -96,7 +92,6 @@ end
         empty!(overlap.intervals)
         captured.result[] = nothing
         overlap.armed[] = true
-        # Each invocation creates fresh options, populations and RNG event storage.
         probe = progression_probe(parallelism=:multithreading,surrogate_enabled=true,
             plugins=(overlap,captured),population_profiles=profiles)
         @test length(overlap.intervals) == 2

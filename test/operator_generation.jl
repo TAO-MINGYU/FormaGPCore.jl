@@ -45,7 +45,6 @@ using FormaGPCore, Test, Random, Serialization
         counts[OG.sample_operator_birth(rng,2,exploring)] += 1
     end
     @test counts ./ sum(counts) ≈ [0.1,0.8,0.1] atol=0.025
-    # The oracle is the released uniform draw, including the subsequent RNG state.
     for options in (base, weighted), arity in (1,)
         actual, expected = MersenneTwister(23), MersenneTwister(23)
         for _ in 1:100
@@ -70,7 +69,6 @@ using FormaGPCore, Test, Random, Serialization
             @test all(node.degree==0 || node.op==2 for node in tree)
         end
     end
-    # Very large finite weights are normalized without overflowing the sum.
     huge = SR.with_operator_generation(base; operator_generation_weights=Dict(2=>[1e308,1e308,0.]))
     @test huge.operator_generation_weights[2] == [0.5,0.5,0.]
     @test OS.specialized_options(weighted).operator_generation_weights == weighted.operator_generation_weights
@@ -113,8 +111,6 @@ end
     @test SR.with_operator_generation(unrelated) === unrelated
 end
 
-# Independent transcription of the v0.1.1 ordinary initialization algorithm.
-# This oracle intentionally uses direct uniform operator draws, not the new sampler.
 function legacy_uniform_tree(options,nfeatures,T,rng;operations=3)
     SR = FormaGPCore.SymbolicRegression
     DE = SR.MutationFunctionsModule
@@ -164,7 +160,6 @@ end
         saw_operator |= tree.degree > 0
     end
     @test saw_operator
-    # Closure enumerates legal structure independently of stochastic birth priors.
     strict = SR.Options(binary_operators=(+,*),unary_operators=(),
         formula_type=:theoretical,default_plugins=(),maxsize=5,
         operator_generation_weights=Dict(2=>[1.,0.]),operator_generation_exploration=0.)
@@ -198,8 +193,6 @@ end
         @test found.output_dimension == reference.output_dimension
     end
 
-    # The first 65 quotients are dimensionless. The first length/time tree
-    # appears after the 64 retained states, with left feature 1 and right 66.
     quotients = SR.Options(;binary_operators=(/,),unary_operators=(),
         formula_type=:theoretical,default_plugins=(),maxsize=5)
     many_leaves = [DG.DimensionCandidate(SR.Node(Float64;feature=i),

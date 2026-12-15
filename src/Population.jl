@@ -32,8 +32,6 @@ using ..CheckConstraintsModule: check_constraints
 using ..PopMemberModule: AbstractPopMember, PopMember
 import ..PopMemberModule: popmember_type
 using ..UtilsModule: bottomk_fast, argmin_fast, PerTaskCache, strictmap
-# A list of members of the population, with easy constructors,
-#  which allow for random generation of new populations
 struct Population{
     T<:DATA_TYPE,L<:LOSS_TYPE,N<:AbstractExpression{T},PM<:AbstractPopMember{T,L,N}
 }
@@ -69,9 +67,6 @@ function _init_tree(
     carrier_cache=Ref{Any}(nothing),
 ) where {T}
     proposal_options = generation_options(options)
-    # Keep initial members under the same dimensional gate as evolved members.
-    # This is deliberately separate from PopulationSeeding.jl: RNN-GPSR remains
-    # an optional later-stage seeding feature and is not changed here.
     for _ in 1:64
         plugin_tree = resolve_init_member(plugin_states, options.plugins, dataset, options)
         tree = if plugin_tree === nothing
@@ -90,10 +85,6 @@ function _init_tree(
         check_constraints(tree, dataset, options, options.maxsize) && return tree
         isnothing(carrier_cache[]) || return copy(carrier_cache[])
     end
-    # Strict dimensional search can make the usual size-3 random proposal
-    # space sparse (for example, `x + c` is invalid when x has a nonzero dimension). Retry
-    # from a leaf-sized proposal before failing. This preserves startup
-    # performance while guaranteeing a valid simple seed whenever one exists.
     for _ in 1:64
         tree = @something(
             gen_random_tree_dimensional(dataset, proposal_options, 1, nfeatures, T, rng),
@@ -142,7 +133,6 @@ function Population(
     PM = options.popmember_type
 
     carrier_cache = Ref{Any}(nothing)
-    # Create first member to get concrete type
     first_member = constructorof(PM)(
         dataset,
         _init_tree(dataset, options, nlength, nfeatures, T, plugin_states, rng, carrier_cache),
@@ -151,7 +141,6 @@ function Population(
         deterministic=options.deterministic,
     )
 
-    # Use the concrete type for the array
     members = typeof(first_member)[
         if i == 1
             first_member
@@ -226,21 +215,15 @@ function Base.copy(pop::P)::P where {T,L,N,PM,P<:Population{T,L,N,PM}}
     return Population(copied_members)
 end
 
-# Sample random members of the population, and make a new one
 function sample_pop(
     pop::P, options::AbstractOptions; rng::AbstractRNG=default_rng()
 )::P where {P<:Population}
-    # RNN-GPSR may intentionally use a smaller lightweight population than the
-    # formal search.  Keep tournament selection without replacement valid for
-    # that bounded population while preserving the formal path (whose options
-    # already require tournament_selection_n < population_size).
     sample_size = min(options.tournament_selection_n, pop.n)
     return Population(
         StatsBase.sample(rng, pop.members, sample_size; replace=false)
     )
 end
 
-# Sample the population, and get the best member from that sample
 function best_of_sample(
     pop::Population{T,L,N},
     options::AbstractOptions;
@@ -294,10 +277,6 @@ function best_of_sample(
                 deleteat!(members, index)
                 deleteat!(values, index)
             end
-            # Preserve ordinary evolution's ability to recover an invalid
-            # population through a fresh mutation. Every fallback value is
-            # real and paired with the same scoring call, even for a mutable
-            # custom objective. Predictions never participate in this rank.
             scores = [current_scalar!(state, member, context.dataset, options) for member in original_members]
             costs = first.(scores)
             chosen = _best_of_sample(original_members, options; plugin_states, rng, costs)
@@ -326,7 +305,7 @@ function _best_of_sample(
         isempty(members) && throw(ArgumentError("No parent satisfies the profile feature scope."))
     end
     p = options.tournament_selection_p
-    n = length(members)  # == tournament_selection_n
+    n = length(members)
     adjusted_costs = Vector{Tuple{Int,Float64}}(undef, n)
     for i in eachindex(members, adjusted_costs)
         member = members[i]
@@ -337,10 +316,7 @@ function _best_of_sample(
     chosen_idx = if p == 1.0
         argmin(adjusted_costs)
     else
-        # First, decide what place we take (usually 1st place wins):
         tournament_winner = min(n, StatsBase.sample(rng, get_tournament_selection_weights(options)))
-        # Then, find the member that won that place, given
-        # their fitness:
         if tournament_winner == 1
             argmin(adjusted_costs)
         else
@@ -362,7 +338,6 @@ const CACHED_WEIGHTS =
 @unstable function get_tournament_selection_weights(@nospecialize(options::AbstractOptions))
     n = options.tournament_selection_n::Int
     p = options.tournament_selection_p::Float64
-    # Computing the weights for the tournament becomes quite expensive,
     return get!(CACHED_WEIGHTS[], (n, p)) do
         k = collect(0:(n - 1))
         prob_each = p * ((1 - p) .^ k)
@@ -387,15 +362,12 @@ function finalize_costs(
     return (pop, num_evals)
 end
 
-# Return best 10 examples
 function best_sub_pop(pop::P; topn::Int=10)::P where {P<:Population}
     best_idx = sortperm([pop.members[member].cost for member in 1:(pop.n)])
-    # Ensure we don't try to access more elements than exist in the population
     actual_topn = min(topn, pop.n)
     return Population(pop.members[best_idx[1:actual_topn]])
 end
 
-# Type accessor for Population
 popmember_type(::Type{<:Population{T,L,N,PM}}) where {T,L,N,PM} = PM
 
 end

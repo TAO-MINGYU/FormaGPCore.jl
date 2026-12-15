@@ -1,5 +1,3 @@
-# Fit a short modulation of one coordinate's local frequency by a second
-# coordinate. The readout may also contain a low-degree polynomial background.
 struct CarrierPhaseTerm
     outer::Symbol
     inner::Symbol
@@ -67,8 +65,6 @@ function _carrier_starts(X,Q,y,other,ops,charge)
                         end
                     end
                     pick==0 && continue
-                    # Both quadratures give the same family. Choose the
-                    # allowed operator with the smaller phase modulo pi.
                     usecos=ops.sin===nothing || (ops.cos!==nothing && abs(sin(phi))>abs(cos(phi)))
                     outer=usecos ? :cos : :sin
                     p=[frequencies[pick],k,shift,0.,phi-(usecos ? pi/2 : 0.)]

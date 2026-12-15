@@ -19,7 +19,6 @@ function migration_weight(value)
     return result
 end
 
-# Preserve the serialized layouts of legacy option/profile types.
 struct ProfileMigrationOptions{O<:AbstractOptions,V} <: AbstractOptions
     base::O
     global_values::V

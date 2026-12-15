@@ -19,10 +19,10 @@ Base.@deprecate_binding EvalOptions EvalContext
         pop,
         options;
         plugin_states=map(options.plugins) do plugin
-            if plugin isa AdaptiveParsimonyPlugin  # COV_EXCL_LINE
-                AdaptiveParsimonyState(running_search_statistics)  # COV_EXCL_LINE
+            if plugin isa AdaptiveParsimonyPlugin
+                AdaptiveParsimonyState(running_search_statistics)
             else
-                nothing  # COV_EXCL_LINE
+                nothing
             end
         end,
     ),
@@ -73,7 +73,6 @@ Base.@deprecate_binding EvalOptions EvalContext
         runtests::Bool=true,
         saved_state=nothing,
         loss_type::Type=Nothing,
-        # Deprecated:
         multithreaded=nothing,
     ) where {T<:DATA_TYPE},
     equation_search(

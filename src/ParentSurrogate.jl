@@ -113,8 +113,6 @@ function create_parent_surrogate_state(dataset, options; trusted_members=nothing
                 max_samples=state.max_samples)
         end
     end
-    # Only the engine may certify original full-data, unprofiled scalar scores.
-    # Standalone contexts deliberately have no implicit provenance assumption.
     if kind === :scalar && state.supported && trusted_members !== nothing
         for member in trusted_members
             tree = copy(member.tree)
@@ -129,8 +127,6 @@ end
 function prepare_parent_surrogate!(state::ParentSurrogateState, members)
     live = IdDict(member => nothing for member in members)
     if state.supported
-        # Rebind an identical replacement before pruning its previous member
-        # identity, so exact comparison and proxy mode retain equal reuse.
         for cache in (state.exact, state.scalar), member in members
             _cached(cache, member)
         end
@@ -141,8 +137,6 @@ function prepare_parent_surrogate!(state::ParentSurrogateState, members)
     for member in collect(keys(state.trusted))
         haskey(live, member) || delete!(state.trusted, member)
     end
-    # Requests may retain scalar metadata and a tree key across generations,
-    # but a dead member's full exact vector belongs to no live cache anymore.
     for request in state.requests
         live_match = any(m -> hash(m.tree) == request.signature && isequal(m.tree, request.tree), members)
         live_truth = request.truth === nothing ||
@@ -154,7 +148,6 @@ function prepare_parent_surrogate!(state::ParentSurrogateState, members)
     end
     filter!(request -> request.truth !== nothing || request.prediction !== nothing ||
         request.features !== nothing, state.requests)
-    # Hidden mutable custom objectives cannot justify even a per-cycle cache.
     if !state.supported
         empty!(state.exact)
         empty!(state.scalar)
@@ -169,8 +162,6 @@ function _cached(cache, member)
     if entry !== nothing && entry[1] == signature && isequal(entry[2], member.tree)
         return entry[3]
     end
-    # Exact and approximate modes share the same bounded content cache. Copies
-    # of an already evaluated tree never manufacture extra exact-mode work.
     for known in values(cache)
         if known[1] == signature && isequal(known[2], member.tree)
             cache[member] = known

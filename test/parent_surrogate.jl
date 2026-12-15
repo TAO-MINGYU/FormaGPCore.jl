@@ -99,7 +99,6 @@ end
         else
             @test state.case_evaluations == 0
         end
-        # A change in calibration invalidates even a retained prediction.
         pending = findfirst(r -> r.prediction !== nothing, state.requests)
         if pending !== nothing
             request = state.requests[pending]
@@ -197,8 +196,6 @@ end
     @test context.parent_surrogate.nonfinite_fallbacks == 1
     @test context.num_evals == 1.0
 
-    # Recovery uses the one saved fallback observation; a subsequent custom
-    # call would change it again and must not replace the selected true label.
     calls = Ref(0)
     objective = (tree, dataset, options) -> (calls[] += 1; calls[] <= 2 ? Inf : Float64(calls[]))
     custom = options(parent_selection=:tournament, surrogate_parent_mode=:current_exact,

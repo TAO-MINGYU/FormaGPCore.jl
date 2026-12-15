@@ -1,6 +1,5 @@
 using ..PopMemberModule: generate_reference
 using DynamicExpressions: set_node!
-# Included inside PopulationSeedingModule. All mutable state is local to one output.
 using DynamicExpressions: Expression, Node, get_contents, get_metadata, with_contents
 using ..ComplexityModule: compute_complexity
 using ..CoreModule: profiled_options, population_profile_indices
@@ -205,8 +204,6 @@ function _unique_injection_plan(original_members, user_members, selected_members
             key in seed_keys || continue
             replacement_index = findfirst(m -> exact_expression_key(m) ∉ used, available)
             if replacement_index === nothing
-                # The best expression still exists in the untouched tail. Avoid
-                # claiming it as a second injected copy when there is no repair.
                 filter!(m -> exact_expression_key(m) != key, selected)
                 collision_shortfall += 1
                 retry = true
@@ -339,7 +336,6 @@ function _context_proposals(generator, sequences, costs, dataset, o, count, seed
     return proposals
 end
 
-# Other groups' archives are fixed while one destination processes its proposal slots.
 mutable struct SharedSeedCursor{M}
     candidates::Vector{M}
     received::Set{Any}
@@ -360,7 +356,6 @@ end
 function next_shared_seed!(cursor::SharedSeedCursor)
     while cursor.index <= length(cursor.candidates)
         entry = cursor.candidates[cursor.index]
-        # Only a successful destination receipt consumes this exact expression.
         entry.key ∉ cursor.received && return entry.member
         cursor.index += 1
     end
@@ -369,7 +364,6 @@ end
 
 include("ProfileCompositionSeeding.jl")
 
-# Lower scores win. Training-only calibration may supply another weight tuple.
 const SUBTREE_PROPOSAL_SLOTS = 0
 const COMPOSITION_PROPOSAL_SLOTS = 6
 const SUBTREE_WEIGHTS = (1.0, 0.1, 0.15)
@@ -414,8 +408,6 @@ end
 rnn_afe_enabled(options,generator) = (hasproperty(options,:afe_profile) && options.afe_profile !== nothing) ||
     rnn_metadata(generator,Val(:rnn_afe_enabled),false) === true
 
-# Keys describe exact native operators and constants in final column coordinates.
-# Only direct addition/multiplication children commute.
 function afe_subtree_key(n,o)
     if n.degree==0
         return n.constant ? "c"*bitstring(Float64(n.val)) : "v"*string(n.feature)
@@ -478,8 +470,6 @@ function compress_afe_seed!(compounds,definitions,raw_mask,dataset,o,preview)
     end
 end
 
-# These members are labels for the first training corpus only. Neither the
-# replay lookup nor the native seed archive receives the fitted examples.
 function bootstrap_examples(dataset,o,PM,raw_mask,report)
     preview=Dict{String,Any}("rows"=>0,"atom_evaluations"=>0,"pair_projections"=>0,
         "native_evaluations"=>0,"retained_tokens"=>Vector{Int}[])
@@ -499,7 +489,6 @@ function bootstrap_examples(dataset,o,PM,raw_mask,report)
         push!(seen,tokens); push!(atom_sets,atoms)
         preview["native_evaluations"]+=1
         m=try
-            # Corpus labels must not advance the deterministic population birth order.
             constructorof(PM)(dataset,p.expr,o;ref=0,deterministic=false)
         catch err
             err isa Union{DomainError,OverflowError,InexactError} || rethrow()
@@ -584,7 +573,6 @@ function build_profile_diverse_pools(dataset, options, plugin_states, user_membe
             end
             used += 1
         end
-        # insertion order is independent of Dict hashing
         keys_ordered = sort(collect(keys(best)); by=k -> (best[k], k))
         resize!(keys_ordered, min(length(keys_ordered), corpus_limits[g]))
         corpus_sequences[g] = [collect(k) for k in keys_ordered]
@@ -656,8 +644,6 @@ function build_profile_diverse_pools(dataset, options, plugin_states, user_membe
                 if return_classes!==nothing && slot<=length(proposed) && return_classes[slot]=="example_replay"
                     source="example_replay"
                 end
-                # Compatible common-archive fallback spends this proposal slot to
-                # score the expression in the destination context; never reuse cost.
                 if candidate === nothing && length(archives[g]) < demands[g]
                     if shared_cursor === nothing
                         shared_cursor = shared_seed_cursor(g, archives, round_members[g], dataset, o)
@@ -722,7 +708,6 @@ function build_profile_diverse_pools(dataset, options, plugin_states, user_membe
             o = contexts[g]; report = reports[g]; report["lightweight_slots"] += 1
             K = options.rnn_gpsr_population_size
             selected = select_diverse_members(archives[g], K, o, max_features(dataset, o))
-            # The control baseline and all archive elites survive independently of evolution.
             cost_best = sort(collect(archives[g]); by=_member_cost, alg=MergeSort)
             length(selected) == K && length(cost_best) >= K && _population_quality(selected) > _population_quality(cost_best[1:K]) && (selected = cost_best[1:K])
             while length(selected) < K; push!(selected, copy(selected[mod1(length(selected) + 1, length(selected))])); end
@@ -760,8 +745,6 @@ function build_profile_diverse_pools(dataset, options, plugin_states, user_membe
             preview = Dict{String,Any}("stage"=>"output","rows"=>0,"atom_evaluations"=>0,
                 "pair_projections"=>0,"native_evaluations"=>0,"destination_populations"=>Int[])
             started = time_ns()
-            # Only even receiving islands can spend a new candidate. Count them
-            # using the same quota and elite rule as the handoff below.
             quotas=[min(o.population_size-length(guesses[i]),round(Int,o.population_size*o.rnn_gpsr_seed_fraction))
                     for i in indices[g] if o.rnn_gpsr_seeding]
             receivers=filter(>(0),quotas)
@@ -883,8 +866,6 @@ function build_profile_diverse_pools(dataset, options, plugin_states, user_membe
     return pools, evaluations, reports, guesses
 end
 
-# Retain the tuple-key oracle above for real-representation compatibility checks.
-# Uniform internal exact keys; their atoms remain read-only after construction.
 struct ExactTupleStart
     length::Int
 end
@@ -988,8 +969,6 @@ function stable_exact_value_key(x)
 end
 stable_exact_expression_key(m) = stable_exact_value_key(m.tree)
 
-# Complex support fixes candidate3's bitstring(::Complex) boundary.
-# Every real-number representation is unchanged.
 function _key_bitpattern!(w, value)
     if value isa Complex
         _key_begin!(w, 2)

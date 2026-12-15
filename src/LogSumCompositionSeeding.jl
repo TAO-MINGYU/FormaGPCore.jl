@@ -1,5 +1,3 @@
-# Fit a logarithm over separate exponential effects. The background and final
-# logarithmic weight are profiled out while the inner parameters are refined.
 function _logsum_profile(x,z,Q,y,p)
     a,b,ratio,offset=p
     left=exp.(a.*x)

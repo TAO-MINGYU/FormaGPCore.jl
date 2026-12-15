@@ -81,7 +81,6 @@ using Serialization: serialize, deserialize
             @test 880 < flips < 1120
         end
     end
-    # Explicit global matrices continue to override family strength.
     explicit = Dict(2 => [1.0 2 3;4 5 6;7 8 9])
     global_matrix_base = SR.Options(binary_operators=(+,-,*),unary_operators=(sin,cos,exp),
         populations=2,population_profiles=base.population_profiles,operator_affinity=explicit)
@@ -114,7 +113,6 @@ using Serialization: serialize, deserialize
         count_same=count(_->SR.MutationFunctionsModule._sample_operator_target(rng,1,2,[2,3],equal_options)==2,1:2000)
         @test 880 < count_same < 1120
     end
-    # Serialization and specialization preserve actual population controls.
     io = IOBuffer(); serialize(io,options); seekstart(io); restored=deserialize(io)
     @test SR.CoreModule.check_warm_start_compatibility(options,restored) === nothing
     @test SR.CoreModule.check_warm_start_compatibility(options,deepcopy(options)) === nothing
@@ -124,8 +122,6 @@ using Serialization: serialize, deserialize
     @test_throws SR.WarmStartIncompatibleError SR.CoreModule.check_warm_start_compatibility(options,base)
     @test_throws SR.WarmStartIncompatibleError SR.CoreModule.check_warm_start_compatibility(options,attach(Dict(:alpha=>0.8)))
 
-    # Apply controls both inside and outside a feature-scope wrapper. Migration
-    # still checks the destination's hard mask; it cannot bypass it via a prior.
     scope(o)=SR.with_feature_scope(o,[1,2,0],Dict(:local=>[true,true,false],:inherited=>trues(3));afe_profile=:inherited)
     for scoped in (scope(options), SR.with_profile_search_controls(scope(base),Dict(:local=>Dict(:annealing=>true,:alpha=>0.7));annealing=false,alpha=3.17))
         raw, afe = SR.profiled_options(scoped,1), SR.profiled_options(scoped,2)

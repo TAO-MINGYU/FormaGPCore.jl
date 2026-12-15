@@ -1,14 +1,6 @@
 using PrecompileTools: @compile_workload, @setup_workload
 using Preferences: @load_preference
 
-# The precompile workload can be tuned with Preferences.jl. For example, to
-# disable the Float64 precompilation, set the `precompile_float64` preference
-# to `false`:
-#
-#     using Preferences
-#     Preferences.set_preferences!(SymbolicRegression, "precompile_float64" => false)
-#
-# (Changing this requires a restart of Julia to trigger re-precompilation.)
 const PRECOMPILE_FLOAT64 = @load_preference("precompile_float64", true)
 const PRECOMPILE_TYPES = PRECOMPILE_FLOAT64 ? (Float32, Float64) : (Float32,)
 
@@ -114,8 +106,13 @@ function do_precompilation(::Val{mode}) where {mode}
                 data = Dataset(X,y)
                 update_baseline_loss!(data,options)
                 alternates = eltype(HallOfFame(options,data))[]
-                # Reach the late proposal paths during package compilation so
-                # their first-use cost does not consume a caller's search budget.
+                variation = SemanticVariationModule.variation_context(data,options,options.maxsize,MersenneTwister(81))
+                if variation !== nothing
+                    parent = PopMember(data,create_expression(zero(T),options,data),options;deterministic=true)
+                    SemanticVariationModule.semantic_variation!(variation,parent,data,options,MersenneTwister(82))
+                    large = SemanticVariationModule.variation_context(data,options,96,MersenneTwister(83))
+                    SemanticVariationModule.semantic_variation!(large,parent,data,options,MersenneTwister(84))
+                end
                 PopulationSeedingModule.short_term_projection_seed(
                     data,options; alternates
                 )
@@ -133,8 +130,17 @@ function do_precompilation(::Val{mode}) where {mode}
                 PopulationSeedingModule.carrier_phase_seed(data,options)
                 PopulationSeedingModule.sparse_mixed_quotient_seed(data,options;role_pairs=true)
                 PopulationSeedingModule.phase_product_seed(data,options)
-                equation_search(
+                run = equation_search(
                     X,y; options, niterations=1, parallelism=:serial, runtests=false,
+                    verbosity=0, progress=false, return_state=true, return_statistics=true,
+                )
+                front = calculate_pareto_frontier(last(run.result))
+                noise_risk_index(front,X,y,options;refit=true)
+                batch_X = [T(sin(i+7j) + 0.2*cos(j*j+i)) for i in 1:4, j in 1:1152]
+                a,b,c,d = eachrow(batch_X)
+                batch_y = a .* b .- c .* cos.(d) .+ T(0.003) .* sin.(T.(1:1152))
+                equation_search(
+                    batch_X,batch_y; options, niterations=1, parallelism=:serial, runtests=false,
                     verbosity=0, progress=false, return_state=true, return_statistics=true,
                 )
             end

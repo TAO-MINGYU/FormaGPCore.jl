@@ -14,10 +14,6 @@ class Node:
         return f"Node with {len(self.children)} children: " + str(self.data)
 
 
-# Pre-process with:
-# Delete first two lines.
-# :%s/╎/|/gce
-# %g/^/exe "norm v$F|/[0-9]\<enter>hr|"
 f = open("prof_v5.txt", "r")
 lines = f.read().split("\n")
 nlines = len(lines)
@@ -61,7 +57,6 @@ def go_to_level(node, levels):
     return node
 
 
-# Walk through biggest functions:
 print(go_to_level(root, [0] * 13 + [1] + [0] * 4))
 print(go_to_level(root, [0] * 15))
 print(go_to_level(root, [0] * 13 + [1] + [0]))

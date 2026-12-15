@@ -68,4 +68,4 @@ function (p::MutationBurstPlugin)(parent_member, next_step)
     return result
 end
 
-end  # module MutationBurstModule
+end

@@ -1,10 +1,7 @@
-# Included in PopulationSeedingModule.
 using DynamicExpressions: eval_tree_array
 using LinearAlgebra: dot, norm
 using ..CoreModule.OperatorsModule: plus, mult, sub
 
-# The training half sets three cut points and four means. Compare predictions
-# on the opposite half with the constant prediction from that same training half.
 function direction_gain(u,y,train,check)
     order=sort(u[train]); n=length(order)
     cuts=[order[cld(k*n,4)] for k in 1:3]
@@ -44,8 +41,6 @@ function direction_atoms!(atoms,start,cols,leaves,X,y,dataset,o,cap,preview)
     N=constructorof(o.node_type)
     additions=eltype(atoms)[]
     used=Set{Int}()
-    # Use a small group of directions at a time, cycling unary operators
-    # across that group. Only occupied tail positions are eligible to change.
     for group in Iterators.partition(eachindex(ranked),4), op in eachindex(o.operators.unaops), id in group
         length(additions)>=limit && break
         d=ranked[id]
@@ -73,7 +68,6 @@ function residual_atoms(dataset,o,archive,raw_mask,rows,cap,mul,preview)
         collect(o.allowed_features) : collect(1:nf)
     raw = filter(i -> raw_mask[i],allowed)
     engineered = filter(i -> !raw_mask[i],allowed)
-    # Reserve input positions for both routes when accepted AFE columns are available.
     fit = 1:2:length(rows)
     y = Float64.(dataset.y[rows[fit]])
     y .-= mean(y)
@@ -90,7 +84,6 @@ function residual_atoms(dataset,o,archive,raw_mask,rows,cap,mul,preview)
     leaves = [N(T;feature=i) for i in cols]
     products = [N(;op=mul,children=(leaves[i],leaves[j])) for i in eachindex(leaves) for j in i:length(leaves)]
     atoms = copy(leaves)
-    # Admit up to eight short structures from the destination's existing archive.
     seen = Set{Tuple}(Tuple(_expression_tokens(n,o,nf)) for n in atoms)
     taken = 0
     for m in sort(collect(archive);by=_member_cost,alg=MergeSort)
@@ -132,8 +125,6 @@ function residual_atoms(dataset,o,archive,raw_mask,rows,cap,mul,preview)
     return valid
 end
 
-# Sufficient statistics for fitting both terms with an intercept. A single
-# matrix product supplies all pairwise inner products for one set of rows.
 function projection_stats(X,y)
     mu = vec(mean(X;dims=1)); ym = mean(y)
     centered = X .- transpose(mu); target = y .- ym
@@ -158,8 +149,6 @@ function fold_gain(train,check,i,j,weights)
     return gain/max(eps(),check.energy)
 end
 
-# Read existing AFE columns directly. Fixed unit slopes are refitted as constraints
-# on the other coefficients, enabling compact ordinary trees under a small seed cap.
 function afe_leaf_readout(valid,y,reference_error,dataset,o,cap,add,mul)
     leaves = filter(a -> a.node.degree==0 && !a.node.constant,valid)
     length(leaves)>=3 && any(a -> a.eng,leaves) || return nothing
@@ -167,7 +156,6 @@ function afe_leaf_readout(valid,y,reference_error,dataset,o,cap,add,mul)
     odd,even = 1:2:length(y),2:2:length(y)
     halves = (odd,even)
     baseline = collect(reference_error)
-    # Compare against every two-column linear fit with an intercept on the same rows.
     for j in 2:length(leaves), i in 1:j-1
         design = hcat(X[:,i],X[:,j],ones(length(y)))
         for h in 1:2
@@ -236,8 +224,6 @@ function afe_leaf_readout(valid,y,reference_error,dataset,o,cap,add,mul)
     return best
 end
 
-# This is split-sample agreement, not a refit: each wrapped native prediction
-# must beat both its unmodified parent and the single it would replace.
 function unary_finalist!(out,limit,dataset,o,y,cap,preview,predictions)
     preview["wrapper_parents_with_room"]=0
     preview["wrapper_legal"]=0
@@ -289,8 +275,6 @@ function unary_finalist!(out,limit,dataset,o,y,cap,preview,predictions)
     return
 end
 
-# An affine copy has no independent prediction direction. Use a residual norm,
-# rather than a near-unit correlation cutoff, so close but distinct trees survive.
 function affine_copy(x,reference,T)
     u=x.-mean(x); v=reference.-mean(reference)
     nv=norm(v); nu=norm(u)
@@ -316,7 +300,6 @@ function joint_fifth!(out,ranked,valid,full,dataset,o,rows,cap,add,mul,values,pr
         a,b=weights
         ca,cb=T.(weights)
         all(isfinite,(ca,cb)) && !iszero(ca) && !iszero(cb) || continue
-        # With a fitted intercept, this is the residual SSE of the joint fit.
         error=full.energy-a*full.signal[p.i]-b*full.signal[p.j]
         isfinite(error) && push!(queue,(;p,ca,cb,error))
     end
@@ -326,7 +309,6 @@ function joint_fifth!(out,ranked,valid,full,dataset,o,rows,cap,add,mul,values,pr
         if out[6].kind=="anchor"
             push!(retained,Float64.(values[6]))
         else
-            # This is prediction of an already selected seed on preview rows only.
             v,ok=eval_tree_array(out[6].expr,dataset.X[:,rows],o)
             ok && all(isfinite,v) || return
             push!(retained,Float64.(v))
@@ -347,8 +329,6 @@ function joint_fifth!(out,ranked,valid,full,dataset,o,rows,cap,add,mul,values,pr
                 preview["joint_fifth_equivalent"]+=1
                 break
             end
-            # If the incumbent already represents the best direction, keep its
-            # native scaling, expression and original ordering untouched.
             affine_copy(prediction,Float64.(values[5]),T) && return
             destination = length(out)==6 && out[6].kind=="anchor" ? 6 : 5
             out[destination]=(;expr=create_expression(tree,o,dataset),kind="sum",engineered=role,
@@ -361,8 +341,6 @@ function joint_fifth!(out,ranked,valid,full,dataset,o,rows,cap,add,mul,values,pr
     end
 end
 
-# Fit the missing intercept in each half and test it on the opposite half.
-# The cached values include the native coefficient scale and any ranked replacement.
 function complete_sum_bias!(out,values,y,dataset,o,cap,add,preview)
     started=time_ns()
     preview["bias_sums_checked"]=0
@@ -394,12 +372,9 @@ function complete_sum_bias!(out,values,y,dataset,o,cap,add,preview)
     return
 end
 
-# New directions use one scaled argument under an active unary operator.
-# Only one new atom per pair; the second term comes from the original dictionary.
 function scaled_directions!(extra,original,valid,X,full,y,rows,dataset,o,cap,add,mul,limit,preview)
     limit>0 || return
     leaf_ids=findall(a -> a.node.degree==0 && !a.node.constant && !a.eng,valid)
-    # Centered one-term explained energy, with dictionary order breaking ties.
     sort!(leaf_ids;by=i -> -abs(full.signal[i])/sqrt(full.gram[i,i]),alg=MergeSort)
     leaves=[valid[i].node for i in Iterators.take(leaf_ids,3)]
     unary=first(collect(eachindex(o.operators.unaops)),4)
@@ -531,8 +506,6 @@ function composed_proposals(dataset,o,limit,preview;archive=(),raw_mask=trues(ma
     engineered_error = [Inf,Inf]
     primary_footprint = nothing
     primary_topologies = Set{Tuple}()
-    # One alternative uses unpenalized held-out gain, another discounts each
-    # atom node by one preview observation. Both must differ in operator topology.
     compact = sort(ranked;by=p -> -p.gain +
         (length(valid[p.i].topology)+length(valid[p.j].topology))/length(rows),alg=MergeSort)
     for pass in (:raw,:engineered,:same_gain,:distinct,:same_compact,:any)
@@ -579,7 +552,6 @@ function composed_proposals(dataset,o,limit,preview;archive=(),raw_mask=trues(ma
         readout = afe_leaf_readout(valid,y,engineered_error,dataset,o,cap,add,mul)
         readout === nothing || push!(out,readout)
     end
-    # Keep one or more single atoms only when they generalize across both halves.
     singles = NamedTuple[]
     for i in eachindex(valid)
         a,b = folds

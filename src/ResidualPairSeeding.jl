@@ -39,6 +39,8 @@ function _pair_refine(P,X,Q,y,branches,steps,charge)
     stops = cumsum(length.(masks))
     slices = [(k-length(m)+1):k for (k,m) in zip(stops,masks)]
     p = reduce(vcat,[b.p[m] for (b,m) in zip(branches,masks)])
+    width = sum(C->size(C,2),carriers) + (length(branches)==2)
+    cache = ProjectionQR(n,width)
     function profile(p)
         charge()
         H = Vector{Float64}[]
@@ -53,36 +55,48 @@ function _pair_refine(P,X,Q,y,branches,steps,charge)
             push!(parts,hcat((D[i] for i in m)...))
             push!(parsed,θ)
         end
-        cols = hcat((C.*h for (C,h) in zip(carriers,H))...)
-        length(H)==2 && (cols = hcat(cols,H[1].*H[2]))
+        cols = Matrix{Float64}(undef,n,width)
+        k = 0
+        for (C,h) in zip(carriers,H)
+            cols[:,k+1:k+size(C,2)] .= C .* h
+            k += size(C,2)
+        end
+        length(H)==2 && (cols[:,end] .= H[1].*H[2])
         Z = _pair_complement(Q,cols)
-        F = qr(Z,ColumnNorm())
-        w = F \ y
+        F = factor_projection!(cache,Z)
+        w = projection_solve(cache,F,y)
         r = Z*w-y
-        J = zeros(n,length(p))
+        return (;loss=mean(abs2,r),r,w,cols,H,parsed,parts,Z,F)
+    end
+    function linearize(cur)
+        (;H,w,parts,Z,F) = cur
+        J = Matrix{Float64}(undef,n,last(stops))
         start = 1
         for (i,(C,G,s)) in enumerate(zip(carriers,parts,slices))
             stop = start+size(C,2)-1
             gain = C*w[start:stop]
             length(H)==2 && (gain .+= w[end].*H[3-i])
-            J[:,s] = G.*gain
+            J[:,s] .= G.*gain
             start = stop+1
         end
         J = _pair_complement(Q,J)
-        J -= Z*(F \ J)
-        return (; loss=mean(abs2,r),r,J,w,cols,H,parsed)
+        J -= Z*projection_solve(cache,F,J)
+        return J'*J, J'*cur.r
     end
     cur = profile(p)
     cur===nothing && return nothing
     λ = 1e-3
+    system = nothing
     for _ in 1:steps
         cur.loss < 1e-28 && break
-        G = cur.J'*cur.J
-        δ = (G+Diagonal(λ.*(diag(G).+1e-14))) \ (cur.J'*cur.r)
+        system === nothing && (system = linearize(cur))
+        G,g = system
+        δ = (G+Diagonal(λ.*(diag(G).+1e-14))) \ g
         p1 = p-δ
         trial = all(v->abs(v)<40,p1) ? profile(p1) : nothing
         if trial!==nothing && trial.loss < cur.loss
             p,cur = p1,trial
+            system = nothing
             λ = max(1e-12,0.3λ)
         else
             λ *= 5
@@ -139,8 +153,6 @@ function _pair_candidates(P,X,A,Q,y,atoms,charge)
     sort!(singles;by=f->f.loss)
     pairs = NamedTuple[]
     parents = first(singles,min(10,length(singles)))
-    # A two-input phase can approximate a one-input phase closely. Reserve
-    # a simple parent for each active link so its full modulation is visible.
     seenlinks = Set{Symbol}()
     for f in singles
         t = only(f.branches).term
@@ -191,7 +203,6 @@ function _residual_pair_tree(dataset::Dataset{T},options,ops,primitive,scales,fi
         t,p = branch.term,branch.p
         k,c = p[1]/physical(t.a),p[2]
         k2 = t.b==0 ? 0. : p[3]/physical(t.b)
-        # A fit can set either direction of a two-input phase to zero.
         z = scale(k,atom(t.a))
         t.b==0 || (z = add(z,scale(k2,atom(t.b))))
         z===nothing && return nothing,0.,0.
@@ -253,7 +264,6 @@ function _residual_pair_tree(dataset::Dataset{T},options,ops,primitive,scales,fi
     end
     for (b,(h,_,_),w) in zip(fit.branches,parts,amplitudes)
         h===nothing && continue
-        # One coefficient multiplying h can reach h directly.
         coeff = nothing
         for (j,k) in zip(b.carriers,w[2:end])
             abs(k)<=tol && continue

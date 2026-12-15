@@ -149,7 +149,6 @@ function DE.eval_diff_tree_array(
     options::AbstractOptions,
     direction::Int,
 )
-    # TODO: Add `AbstractExpression` implementation in `Expression.jl`
     A = expected_array_type(X, typeof(tree))
     out, grad, complete = DE.eval_diff_tree_array(
         DE.get_tree(tree), X, DE.get_operators(tree, options), direction
@@ -202,7 +201,6 @@ function DE.differentiable_eval_tree_array(
     X::AbstractArray,
     options::AbstractOptions,
 )
-    # TODO: Add `AbstractExpression` implementation in `Expression.jl`
     A = expected_array_type(X, typeof(tree))
     out, complete = DE.differentiable_eval_tree_array(
         DE.get_tree(tree), X, DE.get_operators(tree, options)
@@ -402,11 +400,8 @@ end
 function define_alias_operators(
     @nospecialize(operators::Union{OperatorEnum,GenericOperatorEnum})
 )
-    # We undo some of the aliases so that the user doesn't need to use, e.g.,
-    # `safe_pow(x1, 1.5)`. They can use `x1 ^ 1.5` instead.
     constructor = isa(operators, OperatorEnum) ? OperatorEnum : GenericOperatorEnum
     @assert operators.ops isa Tuple{Vararg{Any,2}}
-    # TODO: Support for 3-ary operators
     return constructor(;
         binary_operators=map(inverse_opmap, operators.ops[2]),
         unary_operators=map(inverse_opmap, operators.ops[1]),
@@ -437,10 +432,6 @@ function DE.EvaluationHelpersModule._grad_evaluator(
     )
 end
 
-# These functions allow you to declare functions that must be
-# passed to worker nodes explicitly. See TemplateExpressions.jl for
-# an example. This is used inside Configure.jl.
-# COV_EXCL_START
 require_copy_to_workers(::Type{<:AbstractExpression}) = false
 function make_example_inputs(
     ::Type{<:AbstractExpression}, ::Type{T}, options, dataset
@@ -449,6 +440,5 @@ function make_example_inputs(
         "`make_example_inputs` is not implemented for `$(typeof(options.expression_type))`."
     )
 end
-# COV_EXCL_STOP
 
 end

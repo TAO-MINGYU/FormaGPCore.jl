@@ -1,11 +1,9 @@
 using Coverage
-# process '*.cov' files
-coverage = process_folder() # defaults to src/; alternatively, supply the folder name as argument
+coverage = process_folder()
 push!(coverage, process_folder("ext")...)
 
 LCOV.writefile("lcov.info", coverage)
 
-# process '*.info' files
 coverage = merge_coverage_counts(
     coverage,
     filter!(
@@ -15,6 +13,5 @@ coverage = merge_coverage_counts(
         LCOV.readfolder("test"),
     ),
 )
-# Get total coverage for all Julia files
 covered_lines, total_lines = get_summary(coverage)
 @show covered_lines, total_lines

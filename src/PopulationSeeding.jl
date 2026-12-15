@@ -30,8 +30,6 @@ function _expression_tokens(expression, options::AbstractOptions, nfeatures::Int
         token = if node.degree == 0
             node.constant ? 1 : 1 + node.feature
         else
-            # A unary node has no lower-arity operator block.  Julia's
-            # `sum(::Tuple{})` throws, so use an explicit zero for degree 1.
             lower_arity_offset = node.degree == 1 ? 0 :
                 sum(options.nops[1:(node.degree - 1)])
             1 + nfeatures + lower_arity_offset + node.op
@@ -192,8 +190,6 @@ function _generate_proposal_trees(
             options.formula_type,
         )
     else
-        # Keep direct Julia callbacks written against the pre-dimension
-        # six-argument prototype working while FormaGP uses the new contract.
         Base.invokelatest(
             rnn_generator,
             training_sequences,
@@ -204,10 +200,6 @@ function _generate_proposal_trees(
             seed,
         )
     end
-    # A policy callback may have no valid proposal in a round (for example,
-    # after grammar/dimension filtering).  Treat an explicit `nothing` as an
-    # empty proposal batch so the bounded random fallback can complete the
-    # requested seed pool instead of crashing after a successful search setup.
     raw_sequences = something(raw_sequences, Vector{Vector{Int}}())
     trees = Any[]
     seen = Set{Any}()
@@ -266,10 +258,6 @@ function _independent_training_corpus(
         tree = _valid_random_tree(dataset, T, options, nfeatures, maxsize, rng)
         token_sequences = _training_token_sequences(tree, options, nfeatures)
         append!(sequences, token_sequences)
-        # Constructing a temporary member uses the same eval_loss →
-        # loss_to_cost path as ordinary populations and later GPSR feedback.
-        # This keeps the RNN bootstrap target aligned with the backend's actual
-        # selection objective, including uncertainty-aware losses and parsimony.
         candidate_cost = try
             candidate_member = constructorof(options.popmember_type)(
                 dataset,
@@ -293,9 +281,6 @@ end
 
 _member_cost(member) = isfinite(member.cost) ? Float64(member.cost) : Inf
 
-# The Python RNN-GPSR policy needs at least eight examples to form a stable
-# training batch.  Keep this invariant at the Julia/Python boundary so a small
-# feedback fraction cannot erase the structural bootstrap corpus.
 const MIN_RNN_GPSR_TRAINING_EXAMPLES = 8
 
 function _population_quality(members::AbstractVector{<:AbstractPopMember})
@@ -320,11 +305,6 @@ function _append_feedback_examples!(
     )
     finite_members = [member for member in Iterators.take(ordered, keep) if isfinite(_member_cost(member))]
     isempty(finite_members) && return 0
-    # A first feedback round may contain fewer elites than the policy's minimum
-    # (for example ceil(27 * 0.2) == 6).  In that case retain the bootstrap
-    # corpus and append the scored feedback instead of handing an undersized
-    # corpus to Python.  Replacement is only safe once enough finite examples
-    # are available on its own.
     if replace_bootstrap && length(finite_members) >= MIN_RNN_GPSR_TRAINING_EXAMPLES
         empty!(training_sequences)
         empty!(training_costs)
@@ -415,9 +395,6 @@ function _trim_seed_pool!(
     seen = Set{Any}()
     unique_members = AbstractPopMember[]
     for member in seed_pool
-        # Token sequences intentionally collapse all constants to one token for
-        # RNN training.  Use the rendered tree for seed-pool de-duplication so
-        # distinct optimized constants are not discarded as duplicates.
         key = string_tree(member.tree, options; pretty=false)
         key in seen && continue
         push!(seen, key)

@@ -45,8 +45,6 @@ function create_search_benchmark()
     end
     seeds = 1:3
     niterations = 30
-    # We create an equation that cannot be found exactly, so the search
-    # is more realistic.
     eqn(x) = Float32(cos(2.13 * x[1]) + 0.5 * x[2] * abs(x[3])^0.9 - 0.3 * abs(x[4])^1.5)
     all_options = Dict(
         :serial =>
@@ -61,13 +59,12 @@ function create_search_benchmark()
     ]
 
     for parallelism in (:serial, :multithreading)
-        # TODO: Add determinism for other parallelisms
         function f()
             for (options, X, y) in zip(all_options[parallelism], all_X, all_y)
                 equation_search(X, y; options, parallelism, niterations)
             end
         end
-        f() # Warmup
+        f()
         samples = if parallelism == :serial
             5
         else

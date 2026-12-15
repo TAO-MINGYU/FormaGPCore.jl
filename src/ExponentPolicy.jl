@@ -50,7 +50,6 @@ function build_exponent_policy(mode, bounds, max_denominator, operator_indices)
     candidates = Rational{Int}[]
     for q in (mode === :fractional ? 2 : 1):qmax
         first_p, last_p = ceil(Int, lo * q), floor(Int, hi * q)
-        # Bound construction work as well as the resulting allocation.
         last_p - first_p > 1_000_000 && throw(ArgumentError("Exponent range is too large."))
         for p in first_p:last_p
             gcd(abs(p), q) == 1 || continue

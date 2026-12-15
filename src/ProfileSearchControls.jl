@@ -26,7 +26,6 @@ const SCALAR_FIELDS = (:crossover_probability, :annealing, :alpha, :perturbation
     :probability_negate_constant, :skip_mutation_failures, :mutation_affinity,
     :mutation_affinity_strength, :mutation_affinity_exploration)
 
-# Keep serialized Options, IslandProfile and ProfiledOptions layouts unchanged.
 struct ProfileSearchOptions{O<:AbstractOptions,V} <: AbstractOptions
     base::O
     global_values::V
@@ -95,8 +94,6 @@ end
 
 function resolve_values(base, fields, operator_affinity_overrides)
     value(key) = get(fields, key, getproperty(base, key))
-    # Copy the already resolved global weights. Constructing MutationWeights from
-    # the local subset would silently select a different legacy default family.
     mutations = Pair{AbstractMutation,Float64}[]
     for (mutation, weight) in base.mutations
         for (key, kind) in WEIGHT_TYPES
@@ -131,9 +128,6 @@ function with_profile_search_controls(options::AbstractOptions, controls;
     options.population_profiles === nothing && throw(ArgumentError("Profile search controls require population profiles."))
     fields = normalize_controls(controls, options)
     all(isempty, values(fields)) && return options
-    # All worker plugin-state tuples must have the same structure. Install a
-    # dormant annealing slot globally when any profile needs it, and gate its
-    # hooks per population rather than adding/removing tuple entries locally.
     plugins = options.plugins
     if !any(p -> p isa SimulatedAnnealingPlugin, plugins) &&
         any(f -> get(f, :annealing, annealing), values(fields))

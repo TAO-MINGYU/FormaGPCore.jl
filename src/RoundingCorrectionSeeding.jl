@@ -49,8 +49,6 @@ end
 function _fit_rounding_correction(left, right, changed, op, orientation, direction)
     count_changed = count(changed)
     scores = similar(left)
-    # Around 1 the upward spacing is twice the downward spacing. The first
-    # rounded change begins halfway from 1 to the next value on that side.
     midpoint = direction < 0 ? eps(Float64) / 4 : eps(Float64) / 2
     function profile(frequency)
         scores .= orientation .* left .* op.(frequency .* right)
@@ -146,8 +144,6 @@ function rounding_correction_seed(dataset::BasicDataset{Float64,Float64}, option
     evaluations += 2 * dataset_fraction(held)
     held_baseline_loss > 0 && held_loss <= 0.8^2 * held_baseline_loss || return nothing, evaluations
 
-    # Keep the support and sign discovered without the held-out labels. Refit
-    # its continuous parameters on all training observations for the final seed.
     changed = direction .* residual .> 0
     _, amplitude, frequency = _fit_rounding_correction(
         normalized[left, :], normalized[right, :], changed, op, orientation, direction

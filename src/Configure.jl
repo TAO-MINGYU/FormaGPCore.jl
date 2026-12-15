@@ -159,7 +159,6 @@ end
 function move_functions_to_workers(
     procs, options::AbstractOptions, dataset::Dataset{T,L}, verbosity
 ) where {T,L}
-    # All the types of functions we need to move to workers:
     function_sets = (
         :unaops,
         :binops,
@@ -195,8 +194,6 @@ function move_functions_to_workers(
             ops = (options.early_stop_condition,)
             example_inputs = (zero(L), 0)
         elseif function_set == :expression_type
-            # Needs to run _before_ using TemplateExpression anywhere, such
-            # as in `loss_function_expression`!
             if isnothing(options.expression_type)
                 continue
             end
@@ -250,7 +247,6 @@ function copy_definition_to_workers(
     name = nameof(op)
     verbosity > 0 && @info "Copying definition of $op to workers..."
     src_ms = methods(op).ms
-    # Thanks https://discourse.julialang.org/t/easy-way-to-send-custom-function-to-distributed-workers/22118/2
     @everywhere procs @eval function $name end
     for m in src_ms
         @everywhere procs @eval $m
@@ -290,19 +286,10 @@ function import_module_on_workers(
     loaded_modules_head_worker = [k.name for (k, _) in Base.loaded_modules]
 
     included_as_local = "SymbolicRegression" ∉ loaded_modules_head_worker
-    # The wrapper's retained module is nested under `FormaGPCore`; relying on
-    # `Base.loaded_modules` is insufficient because Julia may omit the wrapper
-    # PkgId after PythonCall evaluates this code.  The module hierarchy is
-    # stable both before and after worker creation.
     formagpcore_package_loaded =
         nameof(@__MODULE__) == :SymbolicRegression &&
         nameof(parentmodule(@__MODULE__)) == :FormaGPCore
     expr = if formagpcore_package_loaded
-        # FormaGPCore wraps the retained SymbolicRegression module.  Loading the
-        # package on workers preserves its package identity, which is required
-        # by Preferences.jl and other package-scoped metadata.  Including
-        # SymbolicRegression.jl directly in Main would make those macros see
-        # `Main` instead of a package and fail during worker initialization.
         quote
             using FormaGPCore
         end
@@ -320,7 +307,6 @@ function import_module_on_workers(
         end
     end
 
-    # Need to import any extension code, if loaded on head node
     relevant_extensions = [
         :Bumper,
         :CUDA,
@@ -333,8 +319,6 @@ function import_module_on_workers(
         :Zygote,
     ]
     filter!(m -> String(m) ∈ loaded_modules_head_worker, relevant_extensions)
-    # HACK TODO – this workaround is very fragile. Likely need to submit a bug report
-    #             to JuliaLang.
 
     all_extensions = vcat(relevant_extensions, @something(worker_imports, Symbol[]))
 
@@ -401,7 +385,6 @@ function test_entire_pipeline(
                     verbosity=verbosity,
                     options=worker_options,
                     trace=new_trace(worker_options),
-                    # TODO: Use isolated states so this smoke test does not emit synthetic lifecycle events to shared plugin resources.
                     plugin_states=worker_plugin_states,
                 )[1]
                 tmp_pop = optimize_and_simplify_population(
@@ -462,7 +445,6 @@ function configure_workers(;
 
         return (procs, we_created_procs)
     catch
-        # Ownership transfers only after import/setup completes successfully.
         if we_created_procs
             try
                 rmprocs(procs)

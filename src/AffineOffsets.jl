@@ -1,5 +1,3 @@
-# These are structural properties of the existing proven-affine parameter block.
-# No objective/operator evaluation or magnitude-based parameter cutoff is added.
 @inline function _affine_offset_has_variable(node::Node)
     node.degree == 0 && return !node.constant
     return _affine_offset_has_variable(node.l) ||

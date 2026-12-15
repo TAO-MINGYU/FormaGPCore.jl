@@ -106,7 +106,6 @@ function oscillation_seed(dataset::Dataset{T}, options::AbstractOptions) where {
         width = initial_high - initial_low
         width > 0 || continue
         step = π / (5 * width)
-        # Bound both the number of resolved local periods and the largest phase.
         grid_size = min(640, floor(Int, 1e8 / step))
         grid_size >= 2 || continue
         full_low, full_high = extrema(phase)

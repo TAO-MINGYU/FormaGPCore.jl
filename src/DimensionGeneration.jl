@@ -257,8 +257,6 @@ function _valid_target(candidate::DimensionCandidate, target, options)
     return candidate.output_dimension == target && check_constraints(candidate.tree, options)
 end
 
-# Recover a strict starting population when its shortest carrier needs three
-# feature leaves and the bounded random/closure proposals missed it.
 function three_factor_carrier(dataset, options, nfeatures, ::Type{T}, rng) where {T}
     dimension_policy(options) === :strict || return nothing
     dims = dataset.X_dimensions
@@ -296,8 +294,6 @@ function three_factor_carrier(dataset, options, nfeatures, ::Type{T}, rng) where
     return nothing
 end
 
-# A size-limited random proposal can miss a legal target that needs more factors.
-# This wider closure runs only after all historical initialization paths fail.
 function dimensional_carrier(dataset, options, nfeatures, ::Type{T}, rng) where {T}
     dimension_policy(options) === :strict || return nothing
     dims = dataset.X_dimensions
@@ -415,7 +411,6 @@ function gen_random_tree_dimensional(
     target_dimension = policy === :strict ? dimension(dataset.y_dimensions) : nothing
 
     if policy === :strict
-        # Prefer a feature to a free constant when both have the target units.
         matching_features = filter(leaves) do leaf
             !leaf.tree.constant && _valid_target(leaf, target_dimension, options)
         end
@@ -424,8 +419,6 @@ function gen_random_tree_dimensional(
             return simple.tree
         end
 
-        # Try a few short combinations before the shortest-path closure. Intermediate
-        # dimensions can also participate (e.g. a ratio followed by a product).
         pool = copy(leaves)
         degrees = [d for d in eachindex(options.nops) if options.nops[d] > 0 && d < budget]
         if !isempty(degrees)
@@ -511,4 +504,4 @@ function gen_random_tree_dimensional(
     return first(available).tree
 end
 
-end # module DimensionGenerationModule
+end

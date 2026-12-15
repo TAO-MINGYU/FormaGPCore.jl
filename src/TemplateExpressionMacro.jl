@@ -4,12 +4,6 @@ using ..TemplateExpressionModule: _template_call
 
 const _TEMPLATE_CALL = GlobalRef(parentmodule(@__MODULE__).TemplateExpressionModule, :_template_call)
 
-# Julia's `hash` is intentionally salted per process.  Template combiner
-# functions are part of the serialized `TemplateStructure` type, so a name
-# derived from `hash` can differ between the head process and a worker even
-# when both evaluate identical source.  Use a small deterministic FNV-1a
-# digest instead; this keeps generated names stable without adding a runtime
-# dependency or changing the combiner's behavior.
 function _template_function_name(value)
     digest = UInt64(0xcbf29ce484222325)
     for byte in codeunits(repr(value))
@@ -36,8 +30,6 @@ function _rewrite_template_calls(expr, protected::Set{Symbol})
         rewritten_callee = _rewrite_template_calls(callee, protected)
         return Expr(:call, _TEMPLATE_CALL, rewritten_callee, rewritten_args...)
     elseif expr.head == :function || expr.head == :->
-        # Nested function definitions are not part of a template combiner's
-        # supported DSL; preserve them rather than rewriting their bodies.
         return expr
     end
     return Expr(expr.head, map(arg -> _rewrite_template_calls(arg, protected), expr.args)...)
@@ -82,7 +74,6 @@ macro template_spec(f, args...)
 end
 
 function template_spec(func, args...)
-    # Extract the parameters and expressions from the arguments
     parameters = nothing
     expressions = nothing
     num_features = nothing
@@ -111,17 +102,14 @@ function template_spec(func, args...)
         end
     end
 
-    # Only expressions are required now
     if isnothing(expressions)
         throw(ArgumentError("expressions must be specified"))
     end
 
-    # Validate expressions format
     if !Meta.isexpr(expressions, :tuple)
         throw(ArgumentError("expressions must be a tuple of the form `(f, g, ...)`"))
     end
 
-    # Validate parameters format if provided
     if !isnothing(parameters)
         if !Meta.isexpr(parameters, :tuple)
             throw(
@@ -131,7 +119,6 @@ function template_spec(func, args...)
             )
         end
 
-        # Check each parameter is a name=value pair
         for param in parameters.args
             if !Meta.isexpr(param, :(=))
                 throw(
@@ -147,7 +134,6 @@ function template_spec(func, args...)
         throw(ArgumentError("Expected a do block"))
     end
 
-    # Convert expressions tuple to a tuple of symbols
     function_keys = Tuple(QuoteNode(ex) for ex in expressions.args)
     expr_names = expressions.args
 
@@ -158,16 +144,10 @@ function template_spec(func, args...)
     func_body = func.args[2]
     func_args = func_args.args
 
-    # Keep calls to inner template expressions direct.  All other calls are
-    # routed through the AST-aware helper; this is what lets user-defined
-    # functions such as `add_vectors` work both on runtime values and on
-    # ComposableExpression placeholders used by `get_tree`.
     protected_calls = Set{Symbol}(Symbol.(expr_names))
     union!(protected_calls, (:D, :getindex, :setindex!))
     func_body = _rewrite_template_calls(func_body, protected_calls)
 
-    # For loading from checkpoint, or sharing across workers
-    # Create the TemplateStructure with or without parameters
     if isnothing(parameters)
         function_name = _template_function_name((function_keys, expr_names, func_args, func_body))
 
@@ -183,11 +163,9 @@ function template_spec(func, args...)
             )
         end
     else
-        # Convert parameters tuple to a tuple of symbols
         param_keys = Tuple(QuoteNode(p.args[1]) for p in parameters.args)
         param_names = [p.args[1] for p in parameters.args]
 
-        # For loading from checkpoint, or sharing across workers
         function_name = _template_function_name(
             (function_keys, param_keys, expr_names, param_names, func_args, func_body)
         )

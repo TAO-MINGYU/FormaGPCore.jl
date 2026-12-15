@@ -98,10 +98,6 @@ function _construct_dimensional_scale(
     tree::AbstractExpressionNode{T}, options::AbstractOptions;
     coefficient=nothing,
 ) where {T}
-    # TypeSpec searches may use non-numeric value types.
-    # A semi-theoretical scale is meaningful only when the value type supports
-    # a multiplicative identity; leave such trees unchanged instead of raising
-    # an opaque `one(::Type{T})` MethodError during population initialization.
     coefficient_value = if coefficient === nothing
         identity = dimensional_scale_identity(T)
         identity === nothing && return tree
@@ -186,11 +182,6 @@ function _transition_dimension(op, nodes, child_dimensions, ::Type{T}; exponent_
     name = lowercase(string(op))
     identity = dimensional_scale_identity(T)
     identity === nothing && return nothing
-    # The common built-in operators only need dimension algebra.  Avoid
-    # constructing temporary Quantity values here: this function is called for
-    # every node during generation-time constraint checks.  Unknown/custom
-    # operators still use the Quantity fallback below so their existing
-    # semantics are unchanged.
     zero_dimension = Dimensions{Float64}()
     if length(child_dimensions) == 2
         left, right = child_dimensions
@@ -205,8 +196,6 @@ function _transition_dimension(op, nodes, child_dimensions, ::Type{T}; exponent_
             child.degree == 0 && child.constant || return nothing
             child_dimensions[2] == zero_dimension || return nothing
             child.val isa Real && isfinite(child.val) || return nothing
-            # Dimensions depend on the actual constant, not a unit-valued
-            # placeholder. Use the exact candidate for restricted Float32 powers.
             value = exponent_domain === nothing ? child.val :
                 exponent_fraction(child.val, exponent_domain)
             value === nothing && return nothing
@@ -264,9 +253,6 @@ function infer_dimension_static(
     policy === :ignore &&
         return DimensionCheckResult(true, nothing, false, :ignored)
     if policy === :compatible && scope === :full
-        # The public semi-theoretical tree is C_dim * f(X; θ). Validate the
-        # internal expression and let the fitted outer coefficient supply the
-        # remaining output dimension.
         tree = unwrap_dimensional_scale(tree, options)
         scope = :internal
     end

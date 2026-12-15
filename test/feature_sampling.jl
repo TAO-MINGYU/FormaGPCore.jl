@@ -27,7 +27,6 @@ using FormaGPCore, Test, Random, Serialization
     for _ in 1:100
         @test OS.sample_feature_target(rng, [1, 2], sampled, 3) in (1, 2)
     end
-    # Point mutation composes the same positive prior with existing legal/affinity choices.
     counts .= 0
     for _ in 1:3000
         leaf = SR.Node{Float64}(; feature=2)
@@ -62,7 +61,6 @@ using FormaGPCore, Test, Random, Serialization
         leaf.constant || push!(seen, leaf.feature)
     end
     @test seen == Set([1,2])
-    # Independent historical leaf-generation reference proves unchanged default draws.
     actual_rng, reference_rng = MersenneTwister(61), MersenneTwister(61)
     for _ in 1:100
         actual = MF.make_random_leaf(3, Float64, SR.Node{Float64,2}, actual_rng, options)
@@ -93,7 +91,6 @@ end
                 populations=2, population_profiles=profiles)
             scoped = SR.with_feature_scope(scoped_base, [1, 2, 3],
                 Dict(:left => BitVector([true, false, true]), :right => BitVector([false, true, true])))
-            # Keep the scoped base's distinct concrete type in this fixture.
             bases = (plain, affinity, SR.CoreModule.profiled_options(scoped, 1))
         end
         for base in bases
@@ -157,13 +154,13 @@ end
     for policy in (base, power, scoped)
         empty = fallback(policy)
         @test view(empty) === policy
-        @test isempty(empty.feature_sampling_weights)  # Comparison never mutates the search view.
+        @test isempty(empty.feature_sampling_weights)
         @test OS.check_warm_start_compatibility(view(policy), view(empty)) === nothing
         @test OS.check_warm_start_compatibility(view(empty), view(policy)) === nothing
         @test OS.check_warm_start_compatibility(view(empty), view(deepcopy(empty))) === nothing
     end
     nested = OS.ExponentOptions(fallback(power.base), power.exponent_policy)
-    @test view(nested) === nested  # Do not recursively peel inner wrappers.
+    @test view(nested) === nested
     for (before, after) in ((base, weighted), (weighted, fallback(base)),
             (weighted, SR.with_feature_sampling(base, [3.0, 1.0])),
             (power, fallback(exponent((-3.0, 3.0)))),
@@ -174,7 +171,6 @@ end
         @test_throws OS.WarmStartIncompatibleError OS.check_warm_start_compatibility(view(before), view(after))
         @test_throws OS.WarmStartIncompatibleError OS.check_warm_start_compatibility(view(after), view(before))
     end
-    # The pre-existing plain/nonempty layouts and the new empty view all serialize normally.
     for original in (base, weighted, fallback(base))
         buffer = IOBuffer()
         serialize(buffer, original)

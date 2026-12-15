@@ -51,9 +51,6 @@ function _weighted_loss(
     )
 end
 
-# Measurement uncertainty is kept in Dataset.extra so the Dataset ABI remains
-# compatible with existing serialized states and custom Dataset constructors.
-# The public equation_search wrapper stores arrays with output rows first.
 function _extra_array(dataset::Dataset, name::Symbol)
     extra = dataset.extra
     return hasproperty(extra, name) ? getproperty(extra, name) : nothing
@@ -114,8 +111,6 @@ end
 @inline function _pseudo_huber_value(
     u::Union{Float32,Float64}, delta::Union{Float32,Float64}
 )
-    # Rationalize the norm difference without squaring either physical scale.
-    # Both ratios stay bounded even when the finite inputs span the float range.
     a = abs(u)
     low, high = min(a, delta), max(a, delta)
     ratio = low / high
@@ -125,7 +120,6 @@ end
 
 @inline function _log_cosh_value(u)
     au = abs(u)
-    # Avoid cancellation near zero and cosh overflow for large residuals.
     return au < one(au) ? log1p(2 * sinh(au / 2)^2) :
         au + log1p(exp(-2 * au)) - log(oftype(au, 2))
 end
@@ -173,9 +167,6 @@ function _preset_case_losses(
                 throw(ArgumentError("Unsupported asymmetric loss preset: $(preset)."))
             end
         end
-        # Uncertainty is a likelihood scale, not a residual-dependent sample
-        # weight. The aggregate uses a fixed N denominator so a sign change
-        # cannot alter it.
         return values
     elseif mode == :symmetry
         sigma = _measurement_uncertainty(dataset, mode)
@@ -240,16 +231,12 @@ function _preset_loss(
     prediction, target, dataset::Dataset, options::AbstractOptions,
     scratch::OptimizerPresetScratch{T},
 ) where {T}
-    # Other array implementations keep their original allocation and reduction
-    # semantics. The owner only selects matching dense real input storage.
     prediction isa Vector{T} || return _preset_loss(prediction, target, dataset, options)
     values = _preset_case_losses(prediction, target, dataset, options, scratch.values)
     weights = dataset.weights
     if weights === nothing
         return sum(values) / length(values)
     end
-    # Preserve the original materialized product and vector reduction order.
-    # Do not fuse multiplication with sum or overwrite predictions/case values.
     scratch.weighted_values .= values .* weights
     return sum(scratch.weighted_values) / sum(weights)
 end
@@ -315,7 +302,6 @@ end
     end
 )
 
-# Evaluate the loss of a particular expression on the input dataset.
 function _eval_loss(
     tree::Union{AbstractExpression{T},AbstractExpressionNode{T}},
     dataset::Dataset{T,L},
@@ -346,7 +332,6 @@ function _eval_loss(
     return loss_val
 end
 
-# This evaluates function F:
 function evaluator(
     f::F,
     tree::Union{AbstractExpressionNode{T},AbstractExpression{T}},
@@ -357,15 +342,12 @@ function evaluator(
     full_dataset = get_full_dataset(dataset)
     idx = @something(idx, get_indices(dataset), Some(nothing))
     if hasmethod(f, typeof((tree, full_dataset, options, idx)))
-        # If user defines method that accepts batching indices, we
-        # can convert the SubDataset to the old version
         return f(tree, full_dataset, options, idx)
     else
         return f(tree, dataset, options)
     end
 end
 
-# Evaluate the loss of a particular expression on the input dataset.
 function eval_loss(
     tree::Union{AbstractExpression{T},AbstractExpressionNode{T}},
     dataset::Dataset{T,L},
@@ -416,9 +398,6 @@ function eval_case_losses(
     eval_context=nothing,
     weighted::Bool=true,
 )::Union{Nothing,Vector{L}} where {T<:DATA_TYPE,L<:LOSS_TYPE}
-    # A user-supplied aggregate objective may depend on correlations between
-    # observations or on derivative information.  There is no correct generic
-    # way to split such a scalar into case losses.
     isnothing(options.loss_function) || return nothing
     isnothing(options.loss_function_expression) || return nothing
     options.elementwise_loss isa SupervisedLoss || return nothing
@@ -446,7 +425,6 @@ function eval_case_losses(
     return _eval_case_losses!(errors, prediction, dataset, loss, weighted)
 end
 
-# Options stores the loss abstractly. Specialize once before the sample loop.
 function _eval_case_losses!(
     errors::Vector{L}, prediction, dataset::Dataset, loss::F, weighted::Bool
 ) where {L<:LOSS_TYPE,F<:SupervisedLoss}
@@ -462,14 +440,9 @@ function _eval_case_losses!(
     return errors
 end
 
-# Just so we can pass either PopMember or Node here:
 get_tree_from_member(t::Union{AbstractExpression,AbstractExpressionNode}) = t
 get_tree_from_member(m) = m.tree
-# Beware: this is a circular dependency situation...
-# PopMember is using losses, but then we also want
-# losses to use the PopMember's cached complexity for trees.
 
-# Compute a cost which includes a complexity penalty in the loss
 function loss_to_cost(
     loss::L,
     use_baseline::Bool,
@@ -491,7 +464,6 @@ function loss_to_cost(
     return loss_val
 end
 
-# Score an equation
 function eval_cost(
     dataset::Dataset{T,L},
     member,
@@ -515,7 +487,6 @@ function eval_cost(
     return cost, result_loss
 end
 
-# Deprecated form
 function score_func end
 
 """
@@ -527,8 +498,6 @@ function update_baseline_loss!(
     dataset::Dataset{T,L}, options::AbstractOptions
 ) where {T<:DATA_TYPE,L<:LOSS_TYPE}
     example_tree = create_expression(init_value(T), options, dataset)
-    # constructorof(options.node_type)(T; val=dataset.avg_y)
-    # TODO: It could be that the loss function is not defined for this example type?
     baseline_loss = eval_loss(example_tree, dataset, options)
     if isfinite(baseline_loss)
         dataset.baseline_loss = baseline_loss

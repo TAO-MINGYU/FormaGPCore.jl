@@ -43,7 +43,6 @@
     o1 = SR.Options(populations=1, population_profile_groups=[SR.PopulationProfileGroup(both.profile,1.0)],default_plugins=())
     o2 = SR.Options(populations=1, population_profile_groups=[SR.PopulationProfileGroup(equal_copy,1.0)],default_plugins=())
     @test SR.CoreModule.check_warm_start_compatibility(o1,o2) === nothing
-    # Separate RNGs prove a local feature prior does not enable global operator affinity.
     rng1,rng2 = MersenneTwister(99),MersenneTwister(99)
     for _ in 1:500
         @test SR.MutationFunctionsModule._sample_operator_target(rng1,1,2,[2,3],base) ==
@@ -64,8 +63,6 @@
     @test SR.random_migration_source(two,1;rng) == 2
     @test SR.random_migration_source(two,2;rng) == 1
     @test_throws BoundsError SR.random_migration_source(two,0;rng)
-    # Candidate filtering independently protects destination feature visibility,
-    # including global HOF/seed injection and manually supplied candidate pools.
     scoped = SR.with_feature_scope(two,[1,2,0],Dict(:a=>[true,true,false],:b=>trues(3));afe_profile=:b)
     data = SR.Dataset(randn(rng,3,16),randn(rng,16))
     generated = SR.PopMember(data,SR.Node(Float64;feature=3),two;deterministic=true)

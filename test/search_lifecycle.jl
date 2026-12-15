@@ -60,7 +60,6 @@ end
     X = reshape(collect(range(-1., 1.; length=8)), 1, :)
     y = vec(X) .+ 0.2
 
-    # Import failure occurs after the configured launcher returns real IDs.
     created = Int[]
     launcher = function(count; lazy, exeflags)
         append!(created, support.lifecycle_workers(
@@ -83,8 +82,6 @@ end
         isempty(remaining) || rmprocs(remaining)
     end
 
-    # A search-body failure must clean owned workers without an end callback;
-    # an end-callback failure must also clean them and preserve its root cause.
     for failure in (:cycle, :end)
         empty!(created)
         support.ENDS[] = 0
@@ -107,7 +104,6 @@ end
         end
     end
 
-    # The caller keeps ownership of explicitly supplied workers on failure.
     external = support.lifecycle_workers(1, lifecycle_test_definition;
         exeflags=`--project=$(dirname(Base.active_project()))`)
     support.ENDS[] = 0

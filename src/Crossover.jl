@@ -177,7 +177,6 @@ function _brood_loss_ratio(loss, parent_loss, child, parent1, parent2)
     return loss / parent_loss
 end
 
-# Stop at the first difference on each aligned branch so all sites are disjoint.
 function _aligned_sites!(sites, left, right)
     for i in 1:left.degree
         a, b = get_child(left, i), get_child(right, i)
@@ -256,9 +255,9 @@ let crossover_types = BUILTIN_CROSSOVER_TYPES
     @eval @inline function _dispatch_crossover_generation(c::AbstractCrossover, args...)
         Base.Cartesian.@nif(
             $(length(crossover_types) + 1),
-            i -> c isa $(crossover_types)[i],  # COV_EXCL_LINE
-            i -> _crossover_generation(c::$(crossover_types)[i], args...),  # COV_EXCL_LINE
-            i -> _crossover_generation(c, args...),  # COV_EXCL_LINE
+            i -> c isa $(crossover_types)[i],
+            i -> _crossover_generation(c::$(crossover_types)[i], args...),
+            i -> _crossover_generation(c, args...),
         )
     end
 end
@@ -279,22 +278,17 @@ end
 )::Tuple{P,P,Bool,Float64} where {T,L,D<:Dataset{T,L},N,P<:AbstractPopMember{T,L,N}}
     crossovers = options.crossovers
     if hasproperty(options, :semantic_backprop_controls)
-        # Padding for a sibling's optional crossover must not consume an extra
-        # RNG draw when this population still has one effective crossover.
         crossovers = filter(pair -> last(pair)>0, crossovers)
         if !(member1.tree isa Expression) || preserve_sharing(get_tree(member1.tree))
             crossovers=filter(pair -> !(first(pair) isa SemanticSubtreeCrossover),crossovers)
         end
         isempty(crossovers) && return member1,member2,false,0.0
     end
-    # Skip sampling for a single entry so the default configuration consumes
-    # no extra RNG draws.
     crossover_choice = if length(crossovers) == 1
         first(crossovers).first
     else
         crossovers[_sample_mutation(crossovers; rng)].first
     end
-    # Preserve concrete crossover dispatch through the hot path.
     return _dispatch_crossover_generation(
         crossover_choice,
         member1,
@@ -485,4 +479,4 @@ function _crossover_generation(
     return baby1, baby2, crossover_accepted, num_evals
 end
 
-end  # module CrossoverModule
+end

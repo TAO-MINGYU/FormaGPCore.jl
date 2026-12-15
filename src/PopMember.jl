@@ -27,21 +27,18 @@ Abstract type for population members. Defines the interface that all population 
 """
 abstract type AbstractPopMember{T<:DATA_TYPE,L<:LOSS_TYPE,N<:AbstractExpression{T}} end
 
-# Define a member of population by equation, cost, and age
 mutable struct PopMember{T<:DATA_TYPE,L<:LOSS_TYPE,N<:AbstractExpression{T}} <:
                AbstractPopMember{T,L,N}
     tree::N
-    cost::L  # Inludes complexity penalty, normalization
-    loss::L  # Raw loss
+    cost::L
+    loss::L
     birth::Int
     complexity::Int
 
-    # For recording history:
     ref::Int
     parent::Int
 end
 
-# Generic interface implementations for AbstractPopMember
 @inline function Base.setproperty!(member::AbstractPopMember, field::Symbol, value)
     if field == :complexity
         throw(
@@ -185,13 +182,11 @@ function reset_birth!(p::AbstractPopMember; deterministic::Bool)
     return p
 end
 
-# Can read off complexity directly from pop members
 function compute_complexity(
     member::AbstractPopMember, options::AbstractOptions; break_sharing=Val(false)
 )::Int
     complexity = getfield(member, :complexity)
     complexity == -1 && return recompute_complexity!(member, options; break_sharing)
-    # TODO: Turn this into a warning, and then return normal compute_complexity instead.
     return complexity
 end
 function recompute_complexity!(
@@ -260,7 +255,6 @@ function create_child(
     )
 end
 
-# Function to extract PopMember type from Population or HallOfFame types
 function popmember_type end
 
 @unstable default_popmember_type() = PopMember

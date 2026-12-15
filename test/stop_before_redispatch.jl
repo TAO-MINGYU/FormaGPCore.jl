@@ -39,7 +39,6 @@ if get(ENV, "FORMAGP_STOP_ONLY_PARALLEL", "0") != "1"
         initial = if kind !== :loss
             outputs * populations
         elseif outputs == 1
-            # The built-in polynomial seed already gives the loss check a frontier.
             0
         else
             (outputs - 1) * populations + 1

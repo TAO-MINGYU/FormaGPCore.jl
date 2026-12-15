@@ -32,7 +32,6 @@ abstract type AbstractCrossover end
 """Swap a random subtree of one parent with a random subtree of the other."""
 struct SubtreeCrossover <: AbstractCrossover end
 
-# Preserve the provenance of the implicit default after option resolution.
 struct BroodSubtreeCrossover <: AbstractCrossover end
 
 """
@@ -70,4 +69,4 @@ function default_crossovers()
     return Pair{AbstractCrossover,Float64}[SubtreeCrossover() => 1.0]
 end
 
-end  # module CrossoversModule
+end

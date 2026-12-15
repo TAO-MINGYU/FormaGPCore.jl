@@ -1,10 +1,8 @@
 using LinearAlgebra: I, Diagonal, diag
 
-# Fit a short nonlinear branch h with an additive background and an optional
-# amplitude depending on the complementary inputs: y = A(x) + B(x)*h.
 struct ConditionalShortFit{Term}
     term::Term
-    mode::Int  # 0: constants; 1: affine A; 2: affine A and B
+    mode::Int
     other::Vector{Int}
     p::Vector{Float64}
     loss::Float64
@@ -100,8 +98,6 @@ end
 _valid_conditional(v) = all(x -> isfinite(x) && abs(x)<1e70, v)
 
 function _conditional_shortlist(P,X,y,primitive,ops,charge)
-    # Retain one data-dependent start per shape and readout, then retain
-    # distinct operator pairs when several approximations fit equally well.
     fits = Dict{Tuple{Symbol,Int,Int,Int},ConditionalShortFit}()
     d = size(X,2)
     function visit(t,p,h)
@@ -137,8 +133,6 @@ end
 
 function _conditional_free(t,p)
     indices = collect(eachindex(p))
-    # These coordinates reproduce a gain or shift already in the readout or
-    # next link. Holding them fixed avoids a singular direction in the fit.
     t.op === :exp && filter!(!=(2),indices)
     (t.op in (:sqrt,:inv) || (t.op === :log && t.kind !== :product)) && filter!(!=(1),indices)
     if t.kind in (:nested,:product)
@@ -152,21 +146,29 @@ function _conditional_refine(P,X,y,fit,steps,charge)
     t,other,mode = fit.term,fit.other,fit.mode
     p = copy(fit.p)
     free = _conditional_free(t,p)
+    base = mode == 0 ? ones(length(y),1) : hcat(ones(length(y)),X[:,other])
+    k = size(base,2)
+    M = hcat(base,similar(base,length(y),mode == 2 ? k : 1))
+    cache = ProjectionQR(size(M)...)
     function profile(theta,derivatives)
         charge()
         h,partials = _short_column(P,t,theta; derivatives)
         _valid_conditional(h) || return nothing
-        M = _conditional_design(X,h,other,mode)
-        F = qr(M,ColumnNorm())
-        w = F \ y
+        if mode == 2
+            M[:,k+1:end] .= base .* h
+        else
+            M[:,end] .= h
+        end
+        F = factor_projection!(cache,M)
+        w = projection_solve(cache,F,y)
         r = M*w-y
         loss = sum(abs2,r)/length(y)
         derivatives || return (; loss,w)
         all(i -> _valid_conditional(partials[i]),free) || return nothing
-        gain = mode == 2 ? M[:,1:(length(other)+1)] * w[(length(other)+2):end] : w[end]
+        gain = mode == 2 ? base * w[k+1:end] : w[end]
         J = reduce(hcat,[gain .* partials[i] for i in free])
         J = reshape(J,length(y),:)
-        J -= M * (F \ J)
+        J -= M * projection_solve(cache,F,J)
         return (; loss,w,J,r)
     end
     damping = 1e-3
@@ -226,7 +228,6 @@ function _conditional_short_search(dataset::Dataset{T},options,ops,ids,scales,ym
         used[] += increment
     end
     try
-        # Fit-only rows, including for feature selection and starting values.
         localrows = round.(Int,range(1,last(fitrows);length=min(220,last(fitrows))))
         X = transpose(dataset.X[ids,localrows]) ./ transpose(scales)
         Y = (dataset.y[localrows] .- ymid) ./ yscale

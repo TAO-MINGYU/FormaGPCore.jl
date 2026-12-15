@@ -20,7 +20,6 @@ using FormaGPCore, Test, Random
         values, refs = SR.get_scalar_constants(tree)
         block = CO._affine_constant_block(SR.get_tree(tree), refs, options)
         @test block == expected
-        # Independent superposition check of the structurally admitted block.
         X = [0.3 0.7 1.1; 0.4 1.2 2.0]
         evaluate(v) = begin
             SR.set_scalar_constants!(tree,v,refs)

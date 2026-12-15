@@ -1,6 +1,4 @@
 function _conditioned_product_parents!(fits,P,X,A,Q,target,y,links,B,raw,primitive,charge)
-    # If a mixed-coordinate wave dominates the residual, fit the envelope
-    # product conditionally on that wave, which need not be one of its factors.
     mixed=findall(links) do link
         a,b=primitive[link.term.a]
         b!=0 && a!=b && link.term.op in (:sin,:cos)
@@ -33,8 +31,6 @@ end
 function _phase_product_companions(P,X,A,Q,target,y,previous,atoms,primitive,ops,charge)
     d=size(X,2)
     links=filter(t->t.term.kind===:single,atoms)
-    # A short wave can be an independent addend or a modulator, including
-    # on an interaction coordinate. Use the same profile for either role.
     append!(links,_triple_product_starts(P,target,size(P,2),ops,charge))
     charge(length(y)*length(links))
     B=hcat((first(_short_column(P,b.term,b.p)) for b in links)...)
@@ -148,15 +144,11 @@ function _factored_phase_tree(dataset::Dataset{T},options,ops,primitive,scales,f
     end
     h=tree([wave],[1.],blank,0.,1.)
     g=tree([link],[1.],blank,0.,1.)
-    # h*(wa+wab*g) represents the same fitted readout with a single copy of
-    # a multivariate phase. The caller checks the resulting native tree.
     product=mul(h,add(abs(wa*amp)<tol ? nothing : val(wa*amp),scaled(g,wab*amp)))
     rest=tree([link],[wb],background,mid,amp)
     return add(product,rest)
 end
 
-# Keep the ordinary pair optimizer and its polynomial background. Propose an
-# oscillatory factor first, then rank a second link by what its product adds.
 function _phase_product_candidates(P,X,A,Q,target,y,atoms,ops,charge)
     waves,_=_periodic_additive_starts(X,A,target,ops,charge)
     isempty(waves) && return NamedTuple[]
@@ -198,7 +190,6 @@ function _phase_product_candidates(P,X,A,Q,target,y,atoms,ops,charge)
         vv=max.(vec(sum(abs2,V;dims=1)),1e-18)
         vw=vec(sum(V.*W;dims=1))
         ww=vec(sum(abs2,W;dims=1))
-        # Conditional gain of h*g after fitting both the carrier and g.
         gain=(W'*r.-(V'*r).*vw./vv).^2 ./ max.(ww.-vw.^2 ./vv,1e-18)
         seen=Set{Tuple{Symbol,Int}}()
         for k in sortperm(gain;rev=true)

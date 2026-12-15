@@ -1,9 +1,6 @@
 """Version of the opt-in, invocation-local `equation_search` statistics report."""
 search_statistics_schema_version() = 1
 
-# This observer stays outside Options, RuntimeOptions and SearchState so native
-# warm-start payloads retain their types and layouts. Only the head touches it;
-# it is never captured by a search worker or a differentiated objective.
 mutable struct SearchStatisticsObserver
     started_ns::UInt64
     phase_seconds::Vector{Float64}

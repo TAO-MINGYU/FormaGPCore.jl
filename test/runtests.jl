@@ -75,6 +75,7 @@ include("dimensional_structure_seeding.jl")
 include("warm_start_wrappers.jl")
 include("search_progression.jl")
 include("accepted_mutation_archive.jl")
+include("semantic_variation.jl")
 include("serial_frontier_publication.jl")
 if get(ENV, "FORMAGP_PROGRESS_PARALLEL_TESTS", "0") == "1"
     include("search_progression_parallel.jl")
@@ -666,7 +667,6 @@ end
             [1, 2, 4], 3, 0.0, MersenneTwister(seed)
         ) in (2, 3)
     end
-    # Exercise the public dispatch entry, not only the tree-level helper.
     dispatch_dataset = SR.Dataset(
         [1.0 2.0; 2.0 3.0],
         [3.0, 5.0];
@@ -844,7 +844,6 @@ end
         node_type=Node{Float64,2},
     )
     tree = get_tree(expr)
-    # Strict mode allows subtraction (same dimensions), but rejects product and quotient.
     @test MutationFunctions._mutation_operator_targets(
         tree, tree, options; dataset, scope=:full
     ) == [2]
@@ -863,7 +862,6 @@ end
         variable_names=["x1", "x2"],
         node_type=Node{Float64,2},
     )
-    # Semi-theoretical mutation checks the internal f(X), not the fitted outer scale.
     @test MutationFunctions._mutation_operator_targets(
         get_tree(semi_expr), get_tree(semi_expr), semi; dataset, scope=:internal
     ) == [2, 3, 4]
@@ -877,7 +875,6 @@ end
         operator_affinity=Dict(2 => ones(1, 1)),
     )
 
-    # A feature with an incompatible dimension is not a legal strict mutation.
     incompatible = Dataset(
         X,
         y;
@@ -1009,15 +1006,12 @@ end
     minus_member = PopMember(dataset, minus_tree, options; deterministic=true)
     source = [(members=[plus_member],), (members=[minus_member],)]
     destination = Population([plus_member])
-    # Structural novelty removes the duplicate plus tree from the destination;
-    # source population 2 supplies the minus candidate.
     @test Migration.migration_candidates(
         source,
         2;
         policy=:best_plus_novelty,
         destination_pop=destination,
     ) == [minus_member]
-    # A zero affinity column is a soft replacement prior, not a migration ban.
     compatible_plus_only = IslandProfile(
         name=:soft_prior, operator_affinity=[zeros(0, 0), Float64[1 0; 1 0]]
     )
@@ -1328,9 +1322,6 @@ end
         progress=false,
         verbosity=0,
     )
-    # A small first feedback fraction is appended to (rather than replacing)
-    # the bootstrap corpus.  With candidate_count=27, six feedback examples
-    # extend the initial 27-example corpus to 33 and preserve the minimum.
     @test observed_training_counts == [27, 33]
     @test observed_feedback_rounds == [1, 2]
     @test observed_backend_cost_flags == [false, true]
@@ -1582,8 +1573,6 @@ end
     HOFModule = SR.HallOfFameModule
     losses = [10.0, 5.0, NaN, Inf, -Inf]
     for (complexity, loss) in enumerate(losses)
-        # Reuse the HOF's expression metadata so the concrete PopMember type
-        # matches the preallocated member slots.
         tree = copy(hall.members[1].tree)
         member = SR.PopMember(
             tree,
@@ -1838,9 +1827,6 @@ end
 end
 
 @testset "Dimension-only operator fast paths" begin
-    # These expressions exercise the common arithmetic/unary branches in
-    # `_transition_dimension`; the matching output dimensions also verify that
-    # bypassing temporary Quantity values preserves the public contract.
     options = Options(
         formula_type=:theoretical,
         unary_operators=(sqrt, sin),
@@ -2076,8 +2062,6 @@ end
     ) == 2.5
     @test child_fit.loss < child_fit_parent.loss
 
-    # A post-optimizer dimensional restore failure must retain evaluations
-    # already spent by the optimizer while returning the raw child safely.
     fallback_options = Options(
         formula_type=:semi_theoretical,
         default_plugins=(),
@@ -2308,8 +2292,6 @@ end
         variable_names=["x", "y"],
     )
 
-    # `f(x, y)` must receive both declared variables even though the template
-    # contains only one named inner expression.
     tree = get_tree(template)
     @test tree isa AbstractExpressionNode
     @test tree.degree == 0
@@ -2324,8 +2306,6 @@ end
         template, dataset, options, options.maxsize
     )
 
-    # A fixed combiner operation is available to the template expression even
-    # when it is intentionally absent from the evolutionary search vocabulary.
     fixed_template = TemplateExpression(
         (; f=inner);
         structure=TemplateStructure{(:f,)}(
@@ -2341,8 +2321,6 @@ end
     fixed_tree = get_tree(fixed_template)
     @test fixed_tree.degree == 1
 
-    # For multiple inner expressions, feature arity is the sum of each
-    # expression's declared inputs, rather than the maximum arity.
     multi_structure = TemplateStructure{(:f, :g)}(
         ((; f, g), (x1, x2, x3)) -> f(x1, x2) + g(x3);
         num_features=(; f=2, g=1),

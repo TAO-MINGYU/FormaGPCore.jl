@@ -1,6 +1,3 @@
-# Temporarily remove smooth additive effects before searching for interactions.
-# After the product selects a third branch, their parameters are jointly fitted
-# using only the polynomial background allowed in the final expression.
 function _product_background(X,A)
     cols = Vector{Float64}[]
     for x in eachcol(X)
@@ -20,8 +17,6 @@ function _product_background(X,A)
 end
 
 function _product_nominations(P,X,Q,y,atoms,B,charge)
-    # Batch orthogonalization by feature pair; starts may share the same
-    # structure but have different initial frequencies and domains.
     bycol=[findall(b->b.term.a==i,atoms) for i in axes(X,2)]
     proposals=NamedTuple[]
     for i in axes(X,2),j in (i+1):size(X,2)

@@ -121,10 +121,9 @@ def simplify_graph(G):
     simple_G = nx.DiGraph()
 
     for node, data in G.nodes(data=True):
-        # Keep full tree and add a truncated version for display
         tree = data.get("tree", "No equation")
         display_tree = str(tree)
-        if len(display_tree) > 30:  # Truncate long equations
+        if len(display_tree) > 30:
             display_tree = display_tree[:27] + "..."
 
         simple_G.add_node(
@@ -142,12 +141,9 @@ def simplify_graph(G):
 
 
 if __name__ == "__main__":
-    # Example usage
     G = load_pysr_graph("pysr_trace.jsonl")
 
-    # Basic stats
     print(f"Loaded graph with {len(G)} nodes and {G.size()} edges")
 
-    # Save simplified version
     simple_G = simplify_graph(G)
     nx.write_graphml(simple_G, "pysr_graph.graphml")

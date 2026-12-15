@@ -112,10 +112,6 @@ struct TemplateStructure{K,Kp,E<:Function,NF<:NamedTuple{K},NP<:NamedTuple{Kp}} 
     num_parameters::NP
 end
 
-# Template combiners may contain fixed mathematical operations which are not
-# part of the evolutionary search vocabulary.  Keep those operations available
-# to the composable inner expressions without adding them to `Options.operators`
-# (which remains the set used for tree generation and mutation).
 const _TEMPLATE_UNARY_OPERATORS = (
     sin,
     cos,
@@ -223,9 +219,6 @@ function _template_call(op, args...)
     try
         return op(args...)
     catch err
-        # Do not reinterpret a MethodError raised *inside* a valid custom
-        # implementation as an AST-recording request.  Only dispatch failure
-        # for the operator itself is eligible for the symbolic fallback.
         err isa MethodError && getfield(err, :f) === op || rethrow()
         return _template_apply_operator(op, args...)
     end
@@ -336,12 +329,10 @@ end
     return template.combine(args...)
 end
 
-# COV_EXCL_START
 get_function_keys(::TemplateStructure{K}) where {K} = K
 get_parameter_keys(::TemplateStructure{<:Any,Kp}) where {Kp} = Kp
 
 has_params(s::TemplateStructure) = !isempty(get_parameter_keys(s))
-# COV_EXCL_STOP
 
 function _record_composable_expression!(
     variable_constraints, zero_arg_result, ::Val{k}, args...
@@ -360,8 +351,6 @@ struct ArgumentRecorder{F} <: Function
 end
 (f::ArgumentRecorder)(args...) = f.f(args...)
 
-# We pass through the derivative operators, since
-# we just want to record the number of arguments.
 DynamicDiff.D(f::ArgumentRecorder, ::Integer) = f
 
 function check_combiner_applicability(
@@ -418,7 +407,6 @@ function infer_variable_constraints(
         combiner, dummy_expressions, dummy_params, dummy_valid_vectors
     )
 
-    # Actually call the combiner
     if isempty(dummy_params)
         combiner(dummy_expressions, dummy_valid_vectors)
     else
@@ -525,7 +513,6 @@ function TemplateExpression(
     variable_names = get_variable_names(example_tree, variable_names)
     final_parameters = if has_params(structure)
         resolved_parameters = @something parameters begin
-            # Auto-initialize parameters to zeros when not provided
             NamedTuple{keys(structure.num_parameters)}(
                 map(Base.Fix1(zeros, T), values(structure.num_parameters))
             )
@@ -550,7 +537,7 @@ function TemplateExpression(
     return TemplateExpression(trees, Metadata(metadata))
 end
 
-@unstable DE.constructorof(::Type{<:TemplateExpression}) = TemplateExpression  # COV_EXCL_LINE
+@unstable DE.constructorof(::Type{<:TemplateExpression}) = TemplateExpression
 
 @implements(
     ExpressionInterface{all_ei_methods_except(())}, TemplateExpression, [Arguments()]
@@ -613,8 +600,6 @@ function DE.get_scalar_constants(e::TemplateExpression)
         ()
     end
     flat_constants = vcat(map(first, consts_and_refs)..., parameter_chunks...)
-    # Collect info so we can put them back in the right place,
-    # like the indexes of the constants in the flattened array
     refs = map(c_ref -> (; n=length(first(c_ref)), ref=last(c_ref)), consts_and_refs)
     return flat_constants, refs
 end
@@ -699,10 +684,6 @@ function DE.get_tree(ex::TemplateExpression{<:Any,<:Any,<:Any,E}) where {E}
     inferred_num_features = sum(values(get_metadata(ex).structure.num_features); init=0)
     total_num_features = declared_variable_names === nothing ?
         inferred_num_features : max(length(declared_variable_names), inferred_num_features)
-    # The combiner can contain fixed operations (for example `sin`) that are
-    # intentionally absent from the evolutionary search vocabulary.  Enrich
-    # only this temporary AST-building view; stored inner expressions retain
-    # the exact user-selected operators used by search and evaluation.
     tree_operators = _template_operators(get_operators(ex))
     tree_contents = NamedTuple{keys(raw_contents)}(
         map(Base.Fix2(_with_template_operators, tree_operators), values(raw_contents))
@@ -713,21 +694,11 @@ function DE.get_tree(ex::TemplateExpression{<:Any,<:Any,<:Any,E}) where {E}
     variable_trees = [
         DE.constructorof(typeof(example_tree))(; feature=i) for i in 1:total_num_features
     ]
-    # The second argument to `combine` is the tuple of variables available to
-    # every inner composable expression.  Its length is determined by the
-    # template's feature constraints, not by the number of named inner
-    # expressions.  Using `zip(values(raw_contents), variable_trees)` here
-    # silently truncated templates such as `f(x, y)` when only one inner
-    # expression (`f`) was declared.
     variable_expressions = [
         with_contents(example_inner_ex, variable_tree) for variable_tree in variable_trees
     ]
     metadata = get_metadata(ex)
     combined = if has_params(ex)
-        # Keep the current parameter values in the combiner while building the
-        # structural AST.  Calls that mix a parameter value with a composable
-        # expression are captured by `_template_call` as temporary operators;
-        # the stored parameters and the runtime evaluation path are unchanged.
         combine(
             metadata.structure,
             tree_contents,
@@ -740,8 +711,6 @@ function DE.get_tree(ex::TemplateExpression{<:Any,<:Any,<:Any,E}) where {E}
     return DE.get_tree(combined)
 end
 
-# `::Type{IET}` keeps IET as a static parameter inside the closure; a runtime
-# `Type` capture widens to `DataType` (see `Core._typeof_captured_variable`).
 @inline function _build_inner_template_expressions(
     ::Type{IET},
     t,
@@ -803,7 +772,6 @@ function EB.extra_init_params(
     parameters = if isempty(num_parameters)
         NamedTuple()
     else
-        # COV_EXCL_START
         if prototype === nothing
             _initialize_template_parameters(
                 default_rng(),
@@ -815,9 +783,7 @@ function EB.extra_init_params(
         else
             _copy(get_metadata(prototype).parameters::NamedTuple)
         end
-        # COV_EXCL_STOP
     end
-    # We also need to include the operators here to be consistent with `create_expression`.
     if hasproperty(options, :profile_feature_masks) || options.feature_affinity !== nothing ||
         options.population_profiles !== nothing
         return (; options.operators, options.expression_options..., parameters, variable_names=dataset.variable_names)
@@ -884,15 +850,12 @@ end
 function ComplexityModule.compute_complexity(
     tree::TemplateExpression, options::AbstractOptions; break_sharing=Val(false)
 )
-    # Rather than including the complexity of the combined tree,
-    # we only sum the complexity of each inner expression, which will be smaller.
     return sum(
         ex -> ComplexityModule.compute_complexity(ex, options; break_sharing),
         values(get_contents(tree)),
     )
 end
 
-# Rather than using iterator with repeat, just make a tuple:
 function _colors(::Val{n}) where {n}
     return ntuple(
         (i -> (:magenta, :green, :red, :blue, :yellow, :cyan)[mod1(i, 6)]), Val(n)
@@ -933,7 +896,7 @@ function DE.string_tree(
     ex::TemplateExpression,
     operators::Union{AbstractOperatorEnum,Nothing}=nothing;
     pretty::Bool=false,
-    variable_names=nothing,  # ignored
+    variable_names=nothing,
     f_constant::FC=string,
     kws...,
 ) where {FC}
@@ -1006,8 +969,6 @@ function _match_input_eltype(
     ::Type{<:AbstractMatrix{T1}}, result::AbstractVector{T2}
 ) where {T1,T2}
     if T1 != T2 && T1 <: AbstractFloat && T2 <: AbstractFloat
-        # Just to handle cases where the user might write
-        # 0.5 in their template spec, but the data is Float32.
         return Base.Fix1(convert, T1).(result)
     else
         return result
@@ -1050,8 +1011,6 @@ end
                 return (nothing, false)
             end
             declared_names = get_variable_names(tree)
-            # Inner functions may share or repeat inputs, so their local
-            # arities do not determine the number of dataset columns.
             expected_features = declared_names === nothing ? 0 : length(declared_names)
             size(cX, 1) >= expected_features ||
                 throw(DimensionMismatch(
@@ -1069,7 +1028,6 @@ end
                 extra_args...,
                 map(x -> ValidVector(copy(x), true), eachrow(cX)),
             )
-            # Validate that template expression returned a ValidVector
             if !(result isa ValidVector)
                 throw(TemplateReturnError())
             end
@@ -1088,13 +1046,11 @@ end
     end
 )
 @unstable begin
-    # COV_EXCL_START
     IDE.expected_array_type(::AbstractArray, ::Type{<:TemplateExpression}) = Any
     IDE.expected_array_type(::Matrix{T}, ::Type{<:TemplateExpression}) where {T} = Any
     IDE.expected_array_type(
         ::SubArray{T,2,Matrix{T}}, ::Type{<:TemplateExpression}
     ) where {T} = Any
-    # COV_EXCL_STOP
 end
 
 function MM.condition_mutation_weights!(
@@ -1104,8 +1060,6 @@ function MM.condition_mutation_weights!(
     curmaxsize::Int,
     nfeatures::Int,
 ) where {T,L,N<:TemplateExpression,P<:AbstractPopMember{T,L,N}}
-    # Backsolve inverts an ordinary expression's evaluation path. A template
-    # combine function has no such inverse contract, so it is not a legal move.
     MM._set_weight!(weights, MM.BacksolveMutation, 0.0)
     MM._set_weight!(weights, MM.SemanticBackpropMutation, 0.0)
     if !preserve_sharing(typeof(member.tree))
@@ -1275,9 +1229,6 @@ function MF.get_options_for_mutation(ex::TemplateExpression{T}, ctx::Symbol, opt
     local_affinity = if affinity === nothing
         nothing
     else
-        # A local variable must refer to one dataset column to use the existing
-        # pairwise affinity contract. Composite/repeated bindings need a separate
-        # user decision about how to combine multiple transition weights.
         all(b -> length(b) == 1, bindings) || throw(ArgumentError(
             "Feature affinity with scoped templates requires each local argument to bind to one input column."
         ))
@@ -1294,8 +1245,6 @@ function MM.condition_mutate_constant!(
     options::AbstractOptions,
     curmaxsize::Int,
 )
-    # Avoid modifying the mutate_constant weight, since
-    # otherwise we would be mutating constants all the time!
     return nothing
 end
 
@@ -1340,13 +1289,11 @@ function MF.mutate_constant(
     end
     regular_constant_mutation = !has_params(ex) || (has_constants(ex) && rand(rng, Bool))
     if regular_constant_mutation
-        # Normal mutation of inner constant
         tree, context = MF.get_contents_for_mutation(ex, rng)
         new_tree = MF.mutate_constant(tree, temperature, options, m, rng)
         return MF.with_contents_for_mutation(ex, new_tree, context)
-    else # Mutate parameters
+    else
 
-        # We mutate between 1 and all of the parameter vector
         key_to_mutate = rand(rng, keys(get_metadata(ex).parameters))
         num_params = get_metadata(ex).structure.num_parameters[key_to_mutate]::Integer
         num_params_to_mutate = rand(rng, 1:num_params)
@@ -1379,8 +1326,6 @@ function DE.count_scalar_constants(p::ParamVector)
     return sum(DE.count_scalar_constants, p._data; init=0)
 end
 
-# The RNN vocabulary describes editable expressions, not fixed combiner operators.
-# Preserve the legacy token path when the exponent policy is disabled.
 function PS._training_token_sequences(ex::TemplateExpression, options, nfeatures)
     if PS.seed_strategy(options) === :profile_diverse
         return [PS._expression_tokens(inner, options, nfeatures) for inner in values(get_contents(ex))]
@@ -1396,7 +1341,6 @@ function PS._rnn_allowed_token_mask(dataset, options, archive::AbstractVector{<:
         Tuple{Any,Any,Any}, dataset, options, archive)
     nf = CM.max_features(dataset, options)
     mask = trues(length(PS._token_arities(options, nf)))
-    # With no real member there is no trustworthy parameter/binding context.
     isempty(archive) && return collect(mask)
     allowed = falses(nf)
     for member in archive
@@ -1452,8 +1396,6 @@ function CM.ExponentPolicyModule.generate_exponents!(ex::TemplateExpression{T}, 
         CM.ExponentPolicyModule.generate_exponents!(get_tree(inner), options, rng)
     end
     constants, refs = DE.get_scalar_constants(ex)
-    # Generated template parameters can control powers in the fixed combiner.
-    # Discover those dependencies without evaluating any training samples.
     for i in eachindex(constants)
         signature = CM.ExponentPolicyModule.exponent_signature(ex, options)
         probe = copy(constants)
@@ -1503,17 +1445,14 @@ function CC.check_constraints(
     maxsize::Int,
     cursize::Union{Int,Nothing}=nothing,
 )::Bool
-    # Check local variables before materializing the combined AST.
     if has_invalid_variables(ex)
         return false
     end
     CM.ExponentPolicyModule.check_exponents(ex, options) || return false
 
-    # We also check the combined complexity:
     @something(cursize, ComplexityModule.compute_complexity(ex, options)) > maxsize &&
         return false
 
-    # Then, we check other constraints for inner expressions:
     if _has_feature_scope(options) && !CM.OptionsStructModule.feature_scope_valid(ex, options)
         return false
     end
@@ -1544,18 +1483,10 @@ function CC.check_constraints(
 )
     has_invalid_variables(ex) && return false
     CC.check_constraints(ex, options, maxsize, cached_size) || return false
-    # Empirical combiners may use runtime-only operations, such as indexing a
-    # parameter vector with a category column. Their mutable inner trees and
-    # enabled feature/exponent rules have already been checked above. Only a
-    # dimensional policy requires materializing the complete combined tree.
     CM.dimension_policy(options) === :ignore && return true
     try
         return CC.check_constraints(get_tree(ex), dataset, options, maxsize, cached_size; scope)
     catch err
-        # A candidate can be edited between the local feature check and AST
-        # materialization (for example while a population mutation is being
-        # assembled).  Treat only this structural arity failure as an invalid
-        # candidate; custom combiner dispatch errors must remain visible.
         err isa BoundsError && return false
         rethrow()
     end
@@ -1619,9 +1550,6 @@ struct TemplateExpressionSpec{ST<:TemplateStructure,IET,IEO<:NamedTuple,PI} <:
         )
     end
 end
-# Positional form. `::Type{IET}` with a positional default binds IET in the
-# `where` clause (kwarg defaults don't), so the inferred return type stays
-# concrete for downstream consumers.
 function TemplateExpressionSpec(
     structure::TemplateStructure,
     (::Type{IET})=ComposableExpression,
@@ -1645,10 +1573,7 @@ end
     )
 end
 
-# COV_EXCL_START
 ES.get_expression_type(::TemplateExpressionSpec) = TemplateExpression
-# Explicit NamedTuple type pins `inner_expression_type` as `Type{IET}`
-# (a `(; ...)` shorthand widens it to `Type`, killing inference).
 function ES.get_expression_options(
     spec::TemplateExpressionSpec{ST,IET,IEO,PI}
 ) where {ST,IET,IEO,PI}
@@ -1668,9 +1593,8 @@ function ES.get_expression_options(
     ),)
 end
 ES.get_node_type(::TemplateExpressionSpec) = Node
-# COV_EXCL_STOP
 
-IDE.require_copy_to_workers(::Type{<:TemplateExpression}) = true  # COV_EXCL_LINE
+IDE.require_copy_to_workers(::Type{<:TemplateExpression}) = true
 function IDE.make_example_inputs(
     ::Type{<:TemplateExpression}, ::Type{T}, options, dataset
 ) where {T}
@@ -1728,14 +1652,12 @@ parse_expression((; f="cos(#1) - 1.5", g="exp(#2) - #1"); expression_type=Templa
         resolved_node_type = something(node_type, Node)
     end
 
-    # COV_EXCL_START
     @assert resolved_expression_type <: TemplateExpression
     @assert(
         resolved_expression_options !== nothing &&
             resolved_expression_options.structure isa TemplateStructure,
         "NamedTuple expressions require expression_options with a TemplateStructure"
     )
-    # COV_EXCL_STOP
 
     eval_context_kws = if eval_context !== nothing
         (; eval_context)
