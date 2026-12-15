@@ -745,4 +745,70 @@ end
     @test isequal(parent.tree,original)
 end
 
+@testset "Component crossover restores marginal terms alongside interactions" begin
+    rng = Xoshiro(148)
+    X = 2rand(rng,4,384) .- 1
+    y = 0.8 .+ sin.(1.7 .* X[1,:] .- 1.3 .* X[4,:]) .+
+        2 .* exp.(0.33 .* X[2,:]) ./ (1.2 .+ X[3,:].^2) .+ 0.72 .* X[4,:]
+    data = SR.Dataset(X,y)
+    opts = SR.Options(;binary_operators=(+,*,/),unary_operators=(sin,cos,exp),
+        maxsize=112,optimizer_algorithm="LeastSquaresBFGS",formula_type=:empirical,
+        deterministic=true,save_to_file=false,input_stream=devnull)
+    SR.update_baseline_loss!(data,opts)
+    source = SR.Node(;op=1,l=SR.Node(Float64;feature=1))
+    parent = SR.PopMember(data,SR.create_expression(source,opts,data),opts;deterministic=true)
+    original = copy(parent.tree)
+    ctx = V.variation_context(data,opts,112,rng;island=1,population=(;members=[parent]))
+    ctx.branches.visits = 6
+    child,work = V.semantic_variation!(ctx,parent,data,opts,rng)
+    @test work > 0
+    @test child !== nothing
+    @test SR.compute_complexity(child,opts) <= 112
+    pred,valid = SR.eval_tree_array(child,X,opts)
+    @test valid
+    @test maximum(abs,pred-y) < 1e-4
+    @test isequal(parent.tree,original)
+    @test ctx.branches.visits == 7
+    @test !isempty(ctx.branches.genes)
+    @test ctx.branches.loss < 1e-8
+end
+
+@testset "Correlated components can be replaced by a single fitted branch" begin
+    X = 2rand(Xoshiro(662),320,2) .- 1
+    y = exp.(0.67 .* X[:,1])
+    f = V.fitness_sample(X,y,[1,2];degree=0)
+    x = V.terminal(1)
+    pool = V.mating_pool(f,[1,2],[:exp],V.Gene[x],96)
+    genes = [V.unary(:exp,V.affine(:scale,x,a)) for a in (0.5,0.83)]
+    original = V.evaluate_child(f,genes)
+    merged = V.combine_components(pool,original,genes,V.Gene[],V.Gene[x])
+    @test length(merged) == 1
+    @test V.evaluate_child(f,merged).loss < 1e-15
+    @test length(original.genes) == 2
+end
+
+@testset "A nonlinear link can inherit two interacting subtrees" begin
+    rng = Xoshiro(808)
+    X = 2rand(rng,3,384) .- 1
+    y = 0.3 .+ 1.9 .* sin.(1.3 .* (X[1,:] .* X[2,:] .+ X[3,:]))
+    data = SR.Dataset(X,y)
+    opts = SR.Options(;binary_operators=(+,*),unary_operators=(sin,),
+        maxsize=64,optimizer_algorithm="LeastSquaresBFGS",formula_type=:empirical,
+        deterministic=true,save_to_file=false,input_stream=devnull)
+    SR.update_baseline_loss!(data,opts)
+    source = SR.Node(;op=2,l=SR.Node(Float64;feature=1),r=SR.Node(Float64;feature=2))
+    parent = SR.PopMember(data,SR.create_expression(source,opts,data),opts;deterministic=true)
+    original = copy(parent.tree)
+    ctx = V.variation_context(data,opts,64,rng;island=3,population=(;members=[parent]))
+    ctx.branches.visits = 10
+    child,work = V.semantic_variation!(ctx,parent,data,opts,rng)
+    @test child !== nothing && work > 0
+    @test isequal(parent.tree,original)
+    @test SR.compute_complexity(child,opts) <= 64
+    predicted,complete = SR.eval_tree_array(child,X,opts)
+    @test complete && maximum(abs,predicted-y) < 1e-5
+    @test ctx.branches.visits == 11 && ctx.branches.loss < 1e-10
+    @test !isempty(ctx.branches.genes)
+end
+
 end

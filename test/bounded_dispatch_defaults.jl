@@ -23,4 +23,14 @@ end
     ) == (nothing,0.0)
 end
 
+@testset "Timed large expressions exchange populations sooner" begin
+    ordinary=SR.Options(;timeout_in_seconds=900)
+    large=SR.Options(;timeout_in_seconds=900,maxsize=100)
+    brief=SR.Options(;timeout_in_seconds=10,populations=20,maxsize=128)
+    @test brief.ncycles_per_iteration == SR.Options(;timeout_in_seconds=10,populations=20).ncycles_per_iteration
+    @test 24 <= large.ncycles_per_iteration < ordinary.ncycles_per_iteration
+    @test SR.Options(;timeout_in_seconds=900,maxsize=100,ncycles_per_iteration=275).ncycles_per_iteration == 275
+    @test SR.Options(;maxsize=100).ncycles_per_iteration == SR.Options().ncycles_per_iteration
+end
+
 end

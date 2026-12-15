@@ -912,6 +912,7 @@ end
     return_statistics::Bool=false,
 ) where {D<:Dataset}
     search_started_ns = time_ns()
+    started_at = time()
     statistics = return_statistics ? SearchStatisticsObserver(length(datasets), options.populations) : nothing
     progression = SearchProgression(length(datasets), options.populations)
     phase_started = _statistics_start(statistics)
@@ -923,7 +924,7 @@ end
     phase_started = _statistics_start(statistics)
     state = _create_workers(datasets, ropt, options)
     search_completed = false
-    local initial_loss_stop, refinement_results
+    local initial_stop, refinement_results
     try
         _statistics_phase!(statistics, 2, phase_started)
         phase_started = _statistics_start(statistics)
@@ -933,10 +934,10 @@ end
         )
         _statistics_phase!(statistics, 3, phase_started)
         phase_started = _statistics_start(statistics)
-        initial_loss_stop = _warmup_search!(state, datasets, ropt, options, statistics, progression)
+        initial_stop = _warmup_search!(state, datasets, ropt, options, statistics, progression, started_at)
         _statistics_phase!(statistics, 4, phase_started)
         phase_started = _statistics_start(statistics)
-        initial_loss_stop || _main_search_loop!(state, datasets, ropt, options, statistics, progression)
+        initial_stop || _main_search_loop!(state, datasets, ropt, options, statistics, progression, started_at)
         _statistics_phase!(statistics, 5, phase_started)
         phase_started = _statistics_start(statistics)
         refinement_results = _run_final_refinement!(
@@ -973,7 +974,7 @@ end
     _statistics_phase!(statistics, 8, phase_started)
     statistics === nothing && return result
     report = _format_search_statistics(statistics, ropt, options)
-    if initial_loss_stop
+    if initial_stop
         report = (; report..., stop_scope=:initial_population_search)
     end
     if numerical_finalization.loss_evaluations > 0
@@ -1531,16 +1532,16 @@ function _record_surrogate_report!(
     return nothing
 end
 
-"""Honor a global loss callback at a completed serial initial-search barrier."""
-function _serial_initial_loss_stop!(state, ropt, options, statistics, started_at)
+function _serial_initial_stop!(state, ropt, options, statistics, started_at)
     ropt.parallelism === :serial || return false
-    options.early_stop_condition === nothing && return false
     all(hof -> any(hof.exists), state.halls_of_fame) || return false
-    check_for_loss_threshold(state.halls_of_fame, options) || return false
+    hit = check_for_loss_threshold(state.halls_of_fame, options)
+    expired = check_for_timeout(started_at, options)
+    hit || expired || return false
     flags = (
-        true,
+        hit,
         check_for_user_quit(state.stdin_reader),
-        check_for_timeout(started_at, options),
+        expired,
         check_max_evals(state.num_evals, options),
     )
     _statistics_stop!(statistics, flags)
@@ -1555,6 +1556,7 @@ function _warmup_search!(
     options::AbstractOptions,
     statistics=nothing,
     progression::SearchProgression=SearchProgression(length(datasets), options.populations),
+    start_time::Float64=time(),
 ) where {T,L,N}
     if ropt.niterations == 0
         _preserve_loaded_state!(state, ropt, options)
@@ -1569,12 +1571,12 @@ function _warmup_search!(
             save_to_file(calculate_pareto_frontier(hof), nout, j, datasets[j], options, ropt)
         end
     end
-    serial_loss_checks = ropt.parallelism === :serial &&
-        options.early_stop_condition !== nothing
-    initial_started_at = serial_loss_checks ? time() : 0.0
-    if serial_loss_checks
+    timeout = options.timeout_in_seconds
+    serial_checks = ropt.parallelism === :serial &&
+        (options.early_stop_condition !== nothing || (timeout !== nothing && 0 < timeout < Inf))
+    if serial_checks
         _preserve_loaded_state!(state, ropt, options)
-        _serial_initial_loss_stop!(state, ropt, options, statistics, initial_started_at) &&
+        _serial_initial_stop!(state, ropt, options, statistics, start_time) &&
             return true
     end
     for j in 1:nout, i in 1:(options.populations)
@@ -1635,8 +1637,8 @@ function _warmup_search!(
             if options.save_to_file
                 save_to_file(calculate_pareto_frontier(hof), nout, j, dataset, options, ropt)
             end
-            if serial_loss_checks &&
-                _serial_initial_loss_stop!(state, ropt, options, statistics, initial_started_at)
+            if serial_checks &&
+                _serial_initial_stop!(state, ropt, options, statistics, start_time)
                 return true
             end
         end
@@ -1674,11 +1676,11 @@ function _main_search_loop!(
     options::AbstractOptions,
     statistics=nothing,
     progression::SearchProgression=SearchProgression(length(datasets), options.populations),
+    start_time::Float64=time(),
 ) where {T,L,N}
     ropt.verbosity > 0 && @info "Started!"
     nout = length(datasets)
 
-    start_time = time()
     progress_bar = if ropt.progress
         WrappedProgressBar(
             ropt.niterations * nout, ropt.niterations; barlen=options.terminal_width

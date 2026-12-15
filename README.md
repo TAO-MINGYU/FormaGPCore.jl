@@ -14,11 +14,11 @@
 
 ## Installation
 
-Install the tagged [FormaGPCore.jl 0.1.0 release](https://github.com/TAO-MINGYU/FormaGPCore.jl/releases/tag/0.1.0) with Julia 1.10 or later.
+Install the tagged [FormaGPCore.jl 0.2.0 release](https://github.com/TAO-MINGYU/FormaGPCore.jl/tree/0.2.0) with Julia 1.10 or later.
 
 ```julia
 using Pkg
-Pkg.add(url="https://github.com/TAO-MINGYU/FormaGPCore.jl", rev="0.1.0")
+Pkg.add(url="https://github.com/TAO-MINGYU/FormaGPCore.jl", rev="0.2.0")
 using FormaGPCore
 ```
 

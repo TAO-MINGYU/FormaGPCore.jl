@@ -2,7 +2,7 @@
 name = "FormaGPCore"
 uuid = "2f3e6290-2e47-47bb-9210-7339612df57d"
 authors = ["Mingyu Tao", "Miles Cranmer and SymbolicRegression.jl contributors"]
-version = "0.1.0"
+version = "0.2.0"
 
 [deps]
 SHA = "ea8e919c-243c-51af-8825-aaa63cd721ce"

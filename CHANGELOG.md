@@ -1,6 +1,24 @@
 # FormaGPCore changelog
 
-## 0.1.0 (in development)
+## 0.2.0
+
+- Screen interacting inputs and evolve subtrees using their predictions
+  on a sample of training observations. Preserve alternative structures
+  across populations and refit coefficients when exchanging branches.
+- Account for feature scales, weak terms, small samples and noisy rows
+  during search and frontier selection for eligible squared-error fits.
+- Reuse projection workspaces, simplify products, and search for integer
+  and fractional powers within the configured exponent policy.
+- Recombine interacting components of large expressions after removing
+  estimated lower-order effects. Allow a nested nonlinear link to inherit
+  subtrees and refit them with the surrounding expression.
+- Adapt implicit dispatch length to the expression size and time budget.
+  An explicit cycle count still takes precedence. Apply one timeout to
+  initialization and evolution. Serial searches check the deadline when
+  each initial frontier becomes available. Work in progress can finish
+  after the requested time.
+
+## 0.1.0
 
 Introduce the `FormaGPCore` Julia package and UUID, with the search engine available at `FormaGPCore.SymbolicRegression`.
 

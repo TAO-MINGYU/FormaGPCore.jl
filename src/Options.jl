@@ -3,6 +3,9 @@ module OptionsModule
 using DispatchDoctor: @unstable
 using Optim: Optim
 
+nominal_cycles(timeout, populations) =
+    timeout === nothing ? Inf : 120.0 * timeout / max(populations,1)
+
 """Opt-in exact affine-coefficient fit with the ordinary optimizer as fallback."""
 struct LinearBFGSOptimizer{O} <: Optim.AbstractOptimizer
     fallback::O
@@ -1036,8 +1039,10 @@ end
     default_cycles = _default_options.ncycles_per_iteration
     if ncycles_per_iteration === nothing && timeout_in_seconds !== nothing &&
         isfinite(timeout_in_seconds) && timeout_in_seconds > 0
-        cycles = 120.0 * timeout_in_seconds / max(populations,1)
-        ncycles_per_iteration = round(Int,clamp(cycles,min(24,default_cycles),default_cycles))
+        cycles = nominal_cycles(timeout_in_seconds,populations)
+        relative_size = max(1.0, maxsize / _default_options.maxsize)
+        dispatch_limit = cycles < maxsize ? default_cycles : default_cycles / relative_size^2
+        ncycles_per_iteration = round(Int,clamp(min(cycles,dispatch_limit),min(24,default_cycles),default_cycles))
     else
         ncycles_per_iteration = something(ncycles_per_iteration,default_cycles)
     end

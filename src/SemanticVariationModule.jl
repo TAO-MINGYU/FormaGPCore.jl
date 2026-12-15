@@ -4,7 +4,7 @@ using Random: randperm
 using Optim: BFGS
 using LossFunctions: L2DistLoss
 using ..CoreModule: create_expression, dimension_policy, safe_log, safe_sqrt, safe_pow, get_indices
-using ..CoreModule.OptionsModule: LeastSquaresBFGSOptimizer
+using ..CoreModule.OptionsModule: LeastSquaresBFGSOptimizer, nominal_cycles
 using ..CoreModule.ExponentPolicyModule: exponent_policy, candidate_values
 using ..PopMemberModule: PopMember
 
@@ -16,6 +16,8 @@ include("CompactProducts.jl")
 include("PartialProjection.jl")
 include("PowerCrossover.jl")
 include("DiverseCrossover.jl")
+include("ComponentCrossover.jl")
+include("NestedCrossover.jl")
 
 function operator_indices(options)
     bin, una = options.operators.binops, options.operators.unaops
@@ -256,6 +258,15 @@ function semantic_variation!(ctx, parent, dataset, options, rng)
         archive.visits += 1
         if ctx.arity > 0 && archive.visits == 3 && archive.loss > 1e-26
             return diverse_crossover(ctx,dataset,options,rng)
+        end
+        if archive.visits == 7 && ctx.arity in (2,3) && pool.maxsize >= 96 &&
+            length(ctx.target) >= 256 && archive.loss > 1e-18
+            return component_crossover(ctx,dataset,options,rng)
+        end
+        if archive.visits == 11 && ctx.arity in (3,4) && pool.maxsize >= 48 &&
+            length(ctx.target) >= 256 && archive.loss > 1e-18 &&
+            nominal_cycles(options.timeout_in_seconds,options.populations) >= pool.maxsize
+            return nested_crossover(ctx,dataset,options,rng)
         end
         partial = archive.visits == 9 && length(ctx.target) >= 64 && 2 <= size(ctx.X,2) <= 6
         if (partial || archive.visits in (1,5,17,65)) && archive.loss > 1e-26

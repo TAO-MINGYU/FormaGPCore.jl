@@ -205,4 +205,16 @@ struct CallbackFailure <: Exception end
         end
     end
 end
+
+@testset "Positive deadlines apply before the first serial dispatch" begin
+    counts=counter()
+    opts=options(;plugins=(counts,),timeout_in_seconds=1e-9)
+    result=run(opts;guesses=guesses(1),return_statistics=true)
+    @test result.statistics.stop_reason === :timeout
+    @test !result.statistics.stop_flags.loss_threshold
+    @test result.statistics.stop_scope === :initial_population_search
+    @test counts.cycles[] == 0
+    valid_state(result.result,opts,1)
+end
+
 end
