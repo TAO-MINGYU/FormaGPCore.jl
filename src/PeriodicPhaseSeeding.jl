@@ -1,6 +1,6 @@
-function _periodic_phase_profile(z,Q,y,p)
+function _periodic_phase_profile(z,u,Q,y,p)
     carrier,depth,frequency,offset=p
-    shifted=frequency.*z.+offset
+    shifted=frequency.*u.+offset
     modulation=sin.(shifted)
     phase=carrier.*z.+depth.*modulation
     sine,cosine=sin.(phase),cos.(phase)
@@ -13,17 +13,17 @@ function _periodic_phase_profile(z,Q,y,p)
     return (;loss=mean(abs2,residual),H,H0,gain,residual,sine,cosine,modulation,shifted)
 end
 
-function _periodic_phase_refine(z,Q,y,start,charge)
+function _periodic_phase_refine(z,u,Q,y,start,charge)
     p=copy(start)
     charge()
-    fit=_periodic_phase_profile(z,Q,y,p)
+    fit=_periodic_phase_profile(z,u,Q,y,p)
     fit===nothing && return nothing
     damping=1e-3
     for _ in 1:85
         fit.loss<1e-28 && break
         slope=fit.gain[1].*fit.cosine.-fit.gain[2].*fit.sine
         inner=p[2].*cos.(fit.shifted)
-        J=hcat(z.*slope,fit.modulation.*slope,z.*inner.*slope,inner.*slope)
+        J=hcat(z.*slope,fit.modulation.*slope,u.*inner.*slope,inner.*slope)
         J-=Q*(Q'*J)
         J-=fit.H0*(fit.H0\J)
         G=J'*J
@@ -32,7 +32,7 @@ function _periodic_phase_refine(z,Q,y,start,charge)
         trial=nothing
         if 0.1<next[1]<90 && abs(next[2])<8 && 0.15<next[3]<25
             charge()
-            trial=_periodic_phase_profile(z,Q,y,next)
+            trial=_periodic_phase_profile(z,u,Q,y,next)
         end
         if trial!==nothing && trial.loss<fit.loss
             p,fit=next,trial
@@ -45,12 +45,12 @@ function _periodic_phase_refine(z,Q,y,start,charge)
     return (;p,fit.loss,fit.H,fit.gain)
 end
 
-function _periodic_phase_starts(z,Q,y,charge)
+function _periodic_phase_starts(z,u,Q,y,charge)
     carriers=NamedTuple[]
     for frequency in 0.75:0.75:45.
         p=[frequency,0.,1.,0.]
         charge()
-        fit=_periodic_phase_profile(z,Q,y,p)
+        fit=_periodic_phase_profile(z,u,Q,y,p)
         fit===nothing || push!(carriers,(;frequency,fit.loss))
     end
     sort!(carriers;by=x->x.loss)
@@ -59,14 +59,14 @@ function _periodic_phase_starts(z,Q,y,charge)
         depth in (-0.75,0.75), offset in (0.,π/2)
         p=[candidate.frequency,depth,frequency,offset]
         charge()
-        fit=_periodic_phase_profile(z,Q,y,p)
+        fit=_periodic_phase_profile(z,u,Q,y,p)
         fit===nothing || push!(starts,(;p,fit.loss))
     end
     sort!(starts;by=x->x.loss)
     return Iterators.take(starts,24)
 end
 
-function _periodic_phase_tree(dataset::Dataset{T},options,ops,feature,center,scale,fit,bg,mid,amp) where {T}
+function _periodic_phase_tree(dataset::Dataset{T},options,ops,feature,center,scale,modulator,fit,bg,mid,amp) where {T}
     node=constructorof(options.node_type)
     constant(x)=node(;val=T(x))
     x()=node(T;feature)
@@ -77,13 +77,14 @@ function _periodic_phase_tree(dataset::Dataset{T},options,ops,feature,center,sca
     offset(t,b)=abs(b)<=tol ? t : add(t,constant(b))
     w,m,v,c=fit.p
     outer=atan(fit.gain[2],fit.gain[1])-w*center/scale
-    inner=c-v*center/scale
+    id, origin, width = modulator
+    inner=c-v*origin/width
     primitive=ops.sin===nothing ? ops.cos : ops.sin
     if ops.sin===nothing
         outer-=π/2
         inner-=π/2
     end
-    inside=offset(gain(v/scale,x()),rem2pi(inner,RoundNearest))
+    inside=offset(gain(v/width,node(T; feature=id)),rem2pi(inner,RoundNearest))
     phase=add(gain(w/scale,x()),gain(m,node(;op=primitive,l=inside)))
     phase=offset(phase,rem2pi(outer,RoundNearest))
     result=gain(amp*hypot(fit.gain...),node(;op=primitive,l=phase))
@@ -132,23 +133,32 @@ function periodic_phase_seed(dataset::Dataset{T},options::AbstractOptions;
             A=hcat(ones(nf),z,z.^2)
             F=qr(A);Q=Matrix(F.Q)
             target=y-Q*(Q'*y)
-            for trial in _periodic_phase_starts(z,Q,target,charge)
-                fit=_periodic_phase_refine(z,Q,target,trial.p,charge)
-                tolerance=max(2e-9,32eps(T))
-                (fit===nothing || fit.loss>tolerance^2) && continue
-                bg=F\(y-fit.H*fit.gain)
-                tree=_periodic_phase_tree(dataset,options,ops,feature,center,scale,fit,bg,mid,amp)
-                expression=create_expression(tree,options,dataset)
-                size=compute_complexity(expression,options)
-                size<size_limit && check_constraints(expression,dataset,options,options.maxsize,size) || continue
-                charge(length(hold))
-                predicted,ok=eval_tree_array(expression,dataset.X[:,hold],options)
-                ok && maximum(abs,predicted-dataset.y[hold])<tolerance*amp || continue
-                member,used[]=_score_initial_seed(dataset,options,tree,size,used[])
-                if member!==nothing
-                    best,size_limit=member,size
-                    break
+            for id in unique([feature; first(order, 3)])
+                variable = X[:,id]
+                lower, upper = extrema(variable)
+                upper > lower || continue
+                origin, width = (upper + lower)/2, (upper - lower)/2
+                u = (variable .- origin) ./ width
+                modulator = (id, origin, width)
+                for trial in _periodic_phase_starts(z,u,Q,target,charge)
+                    fit=_periodic_phase_refine(z,u,Q,target,trial.p,charge)
+                    tolerance=max(2e-9,32eps(T))
+                    (fit===nothing || fit.loss>tolerance^2) && continue
+                    bg=F\(y-fit.H*fit.gain)
+                    tree=_periodic_phase_tree(dataset,options,ops,feature,center,scale,modulator,fit,bg,mid,amp)
+                    expression=create_expression(tree,options,dataset)
+                    size=compute_complexity(expression,options)
+                    size<size_limit && check_constraints(expression,dataset,options,options.maxsize,size) || continue
+                    charge(length(hold))
+                    predicted,ok=eval_tree_array(expression,dataset.X[:,hold],options)
+                    ok && maximum(abs,predicted-dataset.y[hold])<tolerance*amp || continue
+                    member,used[]=_score_initial_seed(dataset,options,tree,size,used[])
+                    if member!==nothing
+                        best,size_limit=member,size
+                        break
+                    end
                 end
+                best === nothing || break
             end
             best===nothing || break
         end

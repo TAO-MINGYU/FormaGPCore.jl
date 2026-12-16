@@ -32,6 +32,5 @@
         frac=0.5,
     )
 
-    # Now we see that the tree is in the population:
     @test tree in [get_tree(p.tree) for p in population1.members]
 end

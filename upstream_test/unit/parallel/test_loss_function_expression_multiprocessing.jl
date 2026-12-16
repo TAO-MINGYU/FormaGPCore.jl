@@ -19,7 +19,6 @@
         end
     end
 
-    # This is needed as workers are initialized in `Core.Main`!
     if (@__MODULE__) != Core.Main
         Core.eval(Core.Main, :(using SymbolicRegression))
         Core.eval(Core.Main, defs)

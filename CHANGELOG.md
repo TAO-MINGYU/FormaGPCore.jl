@@ -1,5 +1,22 @@
 # FormaGPCore changelog
 
+## 0.3.0
+
+- Initialize ordinary squared-error searches from combinations of raw inputs
+  and permitted operators. Jointly fit coefficients, including weak residual
+  terms, and use sample weights or variable costs when supplied.
+- Fit rational expressions with a free denominator scale, invert eligible
+  output transformations and estimate periodic phases, amplitudes and trends.
+- Refit sparse polynomial supports, factor separable expressions and refine
+  the arguments and coefficients of nonlinear terms together. Fit products
+  and quotients of two nonlinear terms and allow an independent input to
+  modulate a periodic signal.
+- Preserve subtraction and square when evolving compatible parent subtrees.
+  No new options are required.
+- Keep parameter-free combinations as candidates on unweighted data. For
+  noisy fits, use the number of observations when penalizing additional
+  tree structure during default model selection.
+
 ## 0.2.0
 
 - Screen interacting inputs and evolve subtrees using their predictions

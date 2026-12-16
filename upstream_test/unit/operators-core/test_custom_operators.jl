@@ -2,7 +2,6 @@
     using SymbolicRegression
     using Random
 
-    # Test that we can work with custom operators:
     function op1(x::T, y::T)::T where {T<:Real}
         return x + y
     end
@@ -19,11 +18,9 @@
     x2 = Node(; feature=2)
     tree = op1(op2(x1, x2), op3(x1))
     @test repr(tree) == "op1(op2(x1, x2), op3(x1))"
-    # Test evaluation:
     X = randn(MersenneTwister(0), Float32, 2, 10);
     @test tree(X, options) ≈ ((x1, x2) -> op1(op2(x1, x2), op3(x1))).(X[1, :], X[2, :])
 
-    # Now, test that we can work with operators defined in modules
     module A
 
     using SymbolicRegression
@@ -56,7 +53,6 @@
     prediction, truth = create_and_eval_tree()
     @test prediction ≈ truth
 
-    # Now, test that we can work with operators defined in other modules
     module B
 
     my_func_c(x::T, y::T) where {T<:Real} = x * y + T(0.3)

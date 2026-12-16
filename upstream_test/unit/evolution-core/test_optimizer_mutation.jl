@@ -6,7 +6,7 @@
     using SymbolicRegression.MutateModule: next_generation
     using DynamicExpressions: get_scalar_constants
 
-    mutation_weights = (; optimize=1e30)  # We also test whether a named tuple works.
+    mutation_weights = (; optimize=1e30)
     options = Options(;
         binary_operators=(+, -, *),
         unary_operators=(sin,),

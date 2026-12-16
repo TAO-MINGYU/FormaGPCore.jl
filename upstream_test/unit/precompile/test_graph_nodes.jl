@@ -56,8 +56,6 @@ end
     )
     @test pop isa Population{T,T,<:Expression{T,<:GraphNode{T}}} where {T}
 
-    # Seems to not work yet:
-    # equation_search([dataset]; niterations=10, options)
 end
 
 @testitem "GraphNode break connection mutation" begin
@@ -91,7 +89,6 @@ end
         "sin(cos(x1 - 3.2) * x2) + {(cos(x1 - 3.2) * x2)}",
         "sin(cos(x1 - 3.2) * x2) + (cos(x1 - 3.2) * x2)",
     ])
-    # Either it breaks the connection or not
 
     dataset = Dataset(randn(3, 8), randn(8))
     member = PopMember(dataset, ex, options; deterministic=true)
@@ -124,7 +121,6 @@ end
     strings = [strip(sprint(print_tree, ex)) for ex in expressions]
     strings = sort(unique(strings); by=length)
 
-    # All possible connections that can be made
     @test Set(strings) == Set([
         "cos(x1)",
         "cos(x2)",

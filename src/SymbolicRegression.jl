@@ -1328,6 +1328,32 @@ function _initialize_search!(
                 PopulationSeedingModule.exponential_link_seed(dataset, options; remaining)
             evaluations += link_evaluations
         end
+        if initialization_seed === nothing && guesses === nothing
+            remaining = something(options.max_evals, Inf) - sum(sum, state.num_evals) - evaluations
+            initialization_seed, work = PopulationSeedingModule.implicit_projection_seed(
+                dataset, options; remaining, deadline_ns=projection_deadline,
+            )
+            evaluations += work
+        end
+        projections = similar(initialization_alternates, 0)
+        if initialization_seed === nothing && guesses === nothing
+            remaining = something(options.max_evals, Inf) - sum(sum, state.num_evals) - evaluations
+            deadline_ns = dataset.weights === nothing ?
+                min(projection_deadline, time_ns() + (projection_deadline - search_started_ns) / 3) :
+                projection_deadline
+            projected, work = PopulationSeedingModule.weighted_projection_seed(
+                dataset, options; alternates=projections, deadline_ns,
+                remaining=0.25 * remaining,
+            )
+            evaluations += work
+            if projected !== nothing
+                if projected.loss <= 1e-11 * dataset.baseline_loss || dataset.weights !== nothing
+                    initialization_seed = projected
+                else
+                    pushfirst!(projections, projected)
+                end
+            end
+        end
         if initialization_seed === nothing
             remaining = options.max_evals === nothing ? Inf :
                 options.max_evals - sum(sum, state.num_evals) - evaluations
@@ -1336,6 +1362,7 @@ function _initialize_search!(
                     alternates=initialization_alternates, deadline_ns=projection_deadline)
             evaluations += projection_evaluations
         end
+        append!(initialization_alternates, projections)
         state.num_evals[1][1] += evaluations
         if initialization_seed !== nothing
             update_hall_of_fame!(only(state.halls_of_fame), initialization_seed, dataset, options)

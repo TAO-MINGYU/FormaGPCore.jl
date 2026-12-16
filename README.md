@@ -14,11 +14,11 @@
 
 ## Installation
 
-Install the tagged [FormaGPCore.jl 0.2.0 release](https://github.com/TAO-MINGYU/FormaGPCore.jl/tree/0.2.0) with Julia 1.10 or later.
+Install the tagged [FormaGPCore.jl 0.3.0 release](https://github.com/TAO-MINGYU/FormaGPCore.jl/tree/0.3.0) with Julia 1.10 or later.
 
 ```julia
 using Pkg
-Pkg.add(url="https://github.com/TAO-MINGYU/FormaGPCore.jl", rev="0.2.0")
+Pkg.add(url="https://github.com/TAO-MINGYU/FormaGPCore.jl", rev="0.3.0")
 using FormaGPCore
 ```
 
@@ -29,6 +29,34 @@ Supply a feature matrix, a target vector, and the operators the search may use. 
 <div align="center">
   <img src="assets/formagpcore-search.svg" alt="Candidate trees enter constrained evolutionary search, which archives the trade-off between expression complexity and loss." width="860">
 </div>
+
+## Search initialization in 0.3.0
+
+A fresh single-output search with squared error can start from fitted
+combinations of raw input columns. When division is available, Core can fit
+a numerator and denominator together without fixing the constant term of
+the denominator. For supported unary operators it can also search on an
+inverse transform of the target. It can first remove a measured factor
+or a trend and then fit the remaining expression. Sparse fits keep the
+terms needed to reproduce a polynomial and can factor it to reduce tree
+size. Paired nonlinear terms can be fitted as a sum, product or quotient.
+
+For periodic signals, the search can vary the phase, amplitude and trend
+with the inputs. It can fit the carrier and its modulation on separate
+variables. The residual search screens additional terms and refits their
+coefficients together, using sample weights when supplied. For a noisy
+frontier, the default recommendation uses the same sample-size penalty
+for extra structure as the initial risk estimate. This can change the
+selected equation even when two candidates have similar training errors.
+
+These proposals use the operators enabled for the search. The extra steps
+require ordinary real expressions, addition, multiplication and at least 24
+observations. They screen at most 512 training rows and can select a subset
+of variables for wide inputs. Core checks the complete expression against
+the configured constraints and scores it on the training data before it
+enters the populations or hall of fame. Evaluation limits apply to the
+screening work. Custom losses, dimensional search, population profiles and
+user guesses bypass these steps.
 
 ## Quickstart
 

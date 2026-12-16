@@ -9,7 +9,7 @@ When citing FormaGPCore itself, identify the software version and repository:
     title = {FormaGPCore: search core for FormaGP},
     author = {Tao, Mingyu},
     year = {2026},
-    version = {0.2.0},
+    version = {0.3.0},
     url = {https://github.com/TAO-MINGYU/FormaGPCore.jl},
 }
 ```

@@ -136,7 +136,6 @@ end
 
     using SymbolicRegression.CoreModule.OptionsModule: inverse_opmap
 
-    # Test inverse mapping for comparison operators
     @test inverse_opmap(greater) == (>)
     @test inverse_opmap(less) == (<)
     @test inverse_opmap(greater_equal) == (>=)
@@ -212,7 +211,6 @@ end
     function test_part(tree, Xpart, options)
         y, completed = eval_tree_array(tree, Xpart, options)
         completed || return nothing
-        # We capture any warnings about the LoopVectorization not working
         local y_turbo
         eval_warnings = @capture_err begin
             y_turbo, _ = eval_tree_array(tree, Xpart, options; turbo=true)
@@ -254,9 +252,8 @@ end
         safe_pow
     using ForwardDiff
 
-    # Test all safe operators
     safe_operators = [
-        (safe_log, 2.0, -1.0),  # (operator, valid_input, invalid_input)
+        (safe_log, 2.0, -1.0),
         (safe_log2, 2.0, -1.0),
         (safe_log10, 2.0, -1.0),
         (safe_log1p, 0.5, -2.0),
@@ -268,33 +265,26 @@ end
     ]
 
     for (op, valid_x, invalid_x) in safe_operators
-        # Test derivative exists and is correct for valid input
         deriv = ForwardDiff.derivative(op, valid_x)
         @test !isnan(deriv)
-        @test !iszero(deriv)  # All these operators should have non-zero derivatives at test points
+        @test !iszero(deriv)
 
-        # Test derivative is 0.0 for invalid input
         deriv_invalid = ForwardDiff.derivative(op, invalid_x)
         @test iszero(deriv_invalid)
     end
 
-    # On ForwardDiff v1+, this becomes `!isfinite(x)`,
-    # but on earlier versions, invalid inputs returned `0.0`.
     zero_or_nonfinite(x) = iszero(x) || !isfinite(x)
 
-    # Test safe_pow separately since it's binary
     for x in [0.5, 2.0], y in [2.0, 0.5]
-        # Test valid derivatives
         deriv_x = ForwardDiff.derivative(x -> safe_pow(x, y), x)
         deriv_y = ForwardDiff.derivative(y -> safe_pow(x, y), y)
         @test !isnan(deriv_x)
         @test !isnan(deriv_y)
-        @test !iszero(deriv_x)  # Should be non-zero for our test points
+        @test !iszero(deriv_x)
 
-        # Test invalid cases return non-finite or zero derivatives
-        @test zero_or_nonfinite(ForwardDiff.derivative(x -> safe_pow(x, -1.0), 0.0))  # 0^(-1)
+        @test zero_or_nonfinite(ForwardDiff.derivative(x -> safe_pow(x, -1.0), 0.0))
         @test iszero(ForwardDiff.derivative(x -> safe_pow(-x, 0.5), 1.0))
-        @test zero_or_nonfinite(ForwardDiff.derivative(x -> safe_pow(x, -0.5), 0.0))  # 0^(-0.5)
+        @test zero_or_nonfinite(ForwardDiff.derivative(x -> safe_pow(x, -0.5), 0.0))
     end
 end
 
@@ -303,23 +293,17 @@ end
     using SymbolicRegression: safe_log, safe_pow, safe_sqrt
     using DynamicExpressions: OperatorEnum
 
-    # Test that when user_provided_operators=true, operators get mapped through opmap
-    # This was a bug where user-provided operators weren't being mapped to safe versions
 
-    # Create operators with regular (potentially unsafe) functions
     operators = OperatorEnum(
-        1 => (log, sqrt),  # Should become safe_log, safe_sqrt
-        2 => (+, -, (^)),   # ^ should become safe_pow
+        1 => (log, sqrt),
+        2 => (+, -, (^)),
     )
 
-    # Create options with user_provided_operators=true
     options = Options(; operators)
 
-    # Verify that the operators were mapped to their safe versions
     @test options.operators.ops[1] == (safe_log, safe_sqrt)
     @test options.operators.ops[2] == (+, -, safe_pow)
 
-    # Also test accessing via convenience properties
     @test options.operators.unaops == (safe_log, safe_sqrt)
     @test options.operators.binops == (+, -, safe_pow)
 end

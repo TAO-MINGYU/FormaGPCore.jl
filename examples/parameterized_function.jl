@@ -96,7 +96,6 @@ idx1 = lastindex(report(mach).equations)
 ypred1 = predict(mach, (data=X, idx=idx1))
 loss1 = sum(i -> abs2(ypred1[i] - y[i]), eachindex(y)) / length(y)
 
-# Should keep all parameters
 stop_at[] = loss1 * 0.999
 mach.model.niterations *= 2
 fit!(mach)
@@ -104,5 +103,4 @@ idx2 = lastindex(report(mach).equations)
 ypred2 = predict(mach, (data=X, idx=idx2))
 loss2 = sum(i -> abs2(ypred2[i] - y[i]), eachindex(y)) / length(y)
 
-# Should get better:
 @test loss1 >= loss2

@@ -21,14 +21,13 @@ function joinPath(base: string, path: string) {
 const absoluteRoot = __DEPLOY_ABSPATH__;
 
 function absoluteUrl(relative) {
-  // Avoid constructing URLs with origin during SSR
   if (typeof window === 'undefined') {
     return joinPath(absoluteRoot, relative);
   }
 
   const siteOrigin = window.location.origin;
   const withRoot = joinPath(absoluteRoot, relative);
-  return siteOrigin + withRoot; // don't call `joinPath` on https:// part to not remove double slashes there
+  return siteOrigin + withRoot;
 }
 
 const props = defineProps<{ screenMenu?: boolean }>();

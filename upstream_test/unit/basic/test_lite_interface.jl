@@ -75,8 +75,6 @@ end
     fitresult, _, rep = MMI.fit(model, 0, X, ynt)
     @test length(rep.equations) == 2
     pred = MMI.predict(model, fitresult, X)
-    # Tables is loaded in the test env, so this matches MLJBase's behavior
-    # for a table-fitted y and non-table Xnew: a Tables.jl MatrixTable.
     @test Tables.istable(pred)
     @test collect(Tables.columnnames(Tables.columns(pred))) == [:p, :q]
     @test length(Tables.getcolumn(pred, :p)) == n
@@ -115,8 +113,6 @@ end
     @test length(predict(mach)) == n
     @test length(predict(mach, X[1:10, :])) == 10
 
-    # warm start: second fit! goes through MMI.update, reusing cached
-    # types (identity) and extending the search to the new niterations
     types_before = mach.fitresult.types
     mach.model.niterations = 4
     fit!(mach; verbosity=0)
@@ -245,7 +241,7 @@ end
 
     n = 60
     Xm = randn(n, 3)
-    Xtab = Tables.table(Xm)  # a genuine Tables.jl table, not a Matrix/NamedTuple
+    Xtab = Tables.table(Xm)
     y = @. 2 * Xm[:, 1] + Xm[:, 2]
     model = SRRegressor(;
         binary_operators=[+, *],
@@ -274,7 +270,7 @@ end
     n = 60
     X = randn(n, 2)
     ym = hcat(2 .* X[:, 1], X[:, 2] .+ 1)
-    ytab = Tables.table(ym)  # exotic Tables.jl table as target
+    ytab = Tables.table(ym)
     model = MultitargetSRRegressor(;
         binary_operators=[+, *],
         niterations=2,
@@ -308,8 +304,8 @@ end
     end for i in 1:n]
     y = [2 * r.alpha + r.beta for r in rows]
     Xm = SymbolicRegression.MLJInterfaceModule._matrix(rows; transpose=true)
-    @test Xm[1, :] == [Float64(i) for i in 1:n]      # alpha, by name
-    @test Xm[2, :] == [Float64(100 + i) for i in 1:n] # beta, by name
+    @test Xm[1, :] == [Float64(i) for i in 1:n]
+    @test Xm[2, :] == [Float64(100 + i) for i in 1:n]
 
     model = SRRegressor(;
         binary_operators=[+, *],

@@ -5,7 +5,6 @@
 
     include(joinpath(@__DIR__, "..", "..", "test_params.jl"))
 
-    ## Test Base.print
     options = Options(;
         default_params...,
         binary_operators=(+, *, /, -),

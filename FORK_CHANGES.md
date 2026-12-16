@@ -1,5 +1,9 @@
 # FormaGPCore fork changes
 
+## 2026-12-16 - FormaGPCore 0.3.0
+
+Add projection-based initialization, refine noisy model selection and preserve subtraction and square in inherited subtrees. The existing search and expression APIs remain available.
+
 ## 2026-12-10
 
 Adopt the FormaGPCore package name, UUID, and module entry point.

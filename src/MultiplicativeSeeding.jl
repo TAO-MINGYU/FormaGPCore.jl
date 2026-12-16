@@ -53,9 +53,9 @@ function _quadratic_tree(node, ::Type{T}, coefficients, terms, scales, add, mult
     return result
 end
 
-function _unweighted_l2_seed_problem(dataset::Dataset{T}, options::AbstractOptions) where {T}
+function _l2_seed_problem(dataset::Dataset{T}, options::AbstractOptions) where {T}
     T <: Union{Float32,Float64} || return false
-    dataset.weights === nothing && dataset.y !== nothing || return false
+    dataset.y !== nothing || return false
     dataset.use_baseline && isfinite(dataset.baseline_loss) && dataset.baseline_loss > 0 ||
         return false
     options.loss_function === nothing && options.loss_function_expression === nothing ||
@@ -68,8 +68,13 @@ function _unweighted_l2_seed_problem(dataset::Dataset{T}, options::AbstractOptio
         options.popmember_type === PopMember
 end
 
-function _ordinary_seed_problem(dataset::Dataset, options::AbstractOptions)
-    return _unweighted_l2_seed_problem(dataset, options) && dimension_policy(options) === :ignore &&
+function _unweighted_l2_seed_problem(dataset::Dataset, options::AbstractOptions)
+    return dataset.weights === nothing && _l2_seed_problem(dataset, options)
+end
+
+function _ordinary_seed_problem(dataset::Dataset, options::AbstractOptions; allow_weights=false)
+    return (allow_weights || dataset.weights === nothing) &&
+        _l2_seed_problem(dataset, options) && dimension_policy(options) === :ignore &&
         options.population_profiles === nothing && exponent_policy(options) === nothing
 end
 

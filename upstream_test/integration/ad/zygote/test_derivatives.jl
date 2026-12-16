@@ -30,7 +30,6 @@
     nx2 = Node("x2")
     nx3 = Node("x3")
 
-    # Equations to test gradients on:
 
     function array_test(ar1, ar2; rtol=0.1)
         return isapprox(ar1, ar2; rtol=rtol)
@@ -52,7 +51,6 @@
         for j in 1:3
             equation = [equation1, equation2, equation3][j]
             if type == Float16 && j == 3
-                # Numerical precision hurts this comparison too much
                 continue
             end
 
@@ -61,14 +59,12 @@
             true_output = equation.([X[i, :] for i in 1:nfeatures]...)
             true_output = convert(AbstractArray{type}, true_output)
 
-            # First, check if the predictions are approximately equal:
             @test array_test(predicted_output, true_output)
 
             true_grad = gradient(
                 (x1, x2, x3) -> sum(equation.(x1, x2, x3)),
                 [X[i, :] for i in 1:nfeatures]...,
             )
-            # Convert tuple of vectors to matrix:
             true_grad = reduce(hcat, true_grad)'
             predicted_grad = eval_grad_tree_array(tree, X, options; variable=true)[2]
             predicted_grad2 =
@@ -77,11 +73,9 @@
                     [eval_diff_tree_array(tree, X, options, i)[2] for i in 1:nfeatures],
                 )'
 
-            # Print largest difference between predicted_grad, true_grad:
             @test array_test(predicted_grad, true_grad)
             @test array_test(predicted_grad2, true_grad)
 
-            # Also test SubArray input (common when batching=true uses view(dataset.X, :, idx))
             idx = rand(rng, 1:N, 50)
             Xv = view(X, :, idx)
             predicted_grad_v = eval_grad_tree_array(tree, Xv, options; variable=true)[2]
@@ -94,22 +88,18 @@
             true_grad_v = reduce(hcat, true_grad_v)'
             @test array_test(predicted_grad_v, true_grad_v)
 
-            # Make sure that the array_test actually works:
             @test !array_test(predicted_grad .* 0, true_grad)
             @test !array_test(predicted_grad2 .* 0, true_grad)
         end
         println("Done.")
         println("Testing derivatives with respect to constants, with type=$(type).")
 
-        # Test gradient with respect to constants:
         equation4(x1, x2, x3) = 3.2f0 * x1
-        # The gradient should be: (C * x1) => x1 is gradient with respect to C.
         tree = equation4(nx1, nx2, nx3)
         tree = convert(Node{type}, tree)
         predicted_grad = eval_grad_tree_array(tree, X, options; variable=false)[2]
         @test array_test(predicted_grad[1, :], X[1, :])
 
-        # More complex expression:
         const_value = 2.1f0
         const_value2 = -3.2f0
 
@@ -123,7 +113,6 @@
         tree = equation5(nx1, nx2, nx3)
         tree = convert(Node{type}, tree)
 
-        # Use zygote to explicitly find the gradient:
         true_grad = gradient(
             (c1, c2, x1, x2, x3) -> sum(equation5_with_const.(c1, c2, x1, x2, x3)),
             fill(const_value, N),

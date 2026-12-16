@@ -169,7 +169,6 @@
     end
 
     @testset "backsolve_rewrite_random_node - Handles single node" begin
-        # Single node tree should return unchanged
         X = reshape(Float64[1.0], 1, 1)
         y = Float64[1.0]
         dataset = Dataset(X, y)

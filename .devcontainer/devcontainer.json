@@ -1,12 +1,8 @@
-// See https://github.com/julia-vscode/julia-devcontainer/blob/master/Dockerfile for image contents
 {
 	"name": "FormaGPCore.jl",
 	"image": "ghcr.io/julia-vscode/julia-devcontainer",
-	// Configure tool-specific properties.
 	"customizations": {
-		// Configure properties specific to VS Code.
 		"vscode": {
-			// Add the IDs of extensions you want installed when the container is created.
 			"extensions": [
 				"julialang.language-julia",
 				"singularitti.vscode-julia-formatter",

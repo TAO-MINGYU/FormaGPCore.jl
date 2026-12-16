@@ -20,15 +20,12 @@
     @testset "Expression" begin
         options = Options(; default_args...)
 
-        # Create expression with constants to optimize
         x1 = Expression(Node(Float64; feature=1); options.operators)
         x2 = Expression(Node(Float64; feature=2); options.operators)
-        # Start with slightly wrong constants
         tree = 2.0 * x1 + sin(2.5 * x2 + 0.9) - 1.4
 
         rng = StableRNG(0)
 
-        # Generate test data
         X = rand(rng, 2, 32) .* 10
         y = @. 2.1 * X[1, :] + sin(2.6 * X[2, :] + 0.8) - 1.5
         dataset = Dataset(X, y)
@@ -36,7 +33,6 @@
         member = PopMember(dataset, tree, options; deterministic=false)
         initial_loss = member.loss
 
-        # Run constant optimization
         optimized_member, num_evals = optimize_constants(
             dataset, copy(member), options; rng=rng
         )

@@ -20,7 +20,6 @@
         dataset = Dataset(zeros(T, 1, n), zeros(T, n))
         plugin_states = SymbolicRegression.init_plugin_states(options, dataset)
 
-        # Generate members with scores from 0 to 1:
         members = [
             let
                 ex = @parse_expression(
@@ -30,7 +29,7 @@
                 if reverse
                     cost = 1 - cost
                 end
-                test_loss = 1.0f0  # (arbitrary for this test)
+                test_loss = 1.0f0
                 PopMember(ex, cost, test_loss, options; deterministic=false)
             end for i in 1:n
         ]
@@ -44,7 +43,6 @@
 
         mean_value = sum(best_pop_member) / length(best_pop_member)
 
-        # Make sure average cost is small
         @test mean_value < 0.1
     end
 

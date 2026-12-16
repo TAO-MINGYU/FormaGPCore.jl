@@ -154,7 +154,7 @@ end
     )
     options = make_options()
 
-    X = Float64[1.0 2.0 3.0 4.0; 0.5 1.0 1.5 2.0]  # 2 features x 4 samples
+    X = Float64[1.0 2.0 3.0 4.0; 0.5 1.0 1.5 2.0]
     y = Float64[3.5, 7.0, 10.5, 14.0]
     dataset = Dataset(X, y)
 
@@ -187,7 +187,7 @@ end
 
     options = Options(; binary_operators=(+, *, -), unary_operators=(sin, cos))
 
-    X = Float64[1.0 2.0 3.0 4.0; 0.5 1.0 1.5 2.0]  # 2 features x 4 samples
+    X = Float64[1.0 2.0 3.0 4.0; 0.5 1.0 1.5 2.0]
     y = Float64[3.5, 7.0, 10.5, 14.0]
     dataset = Dataset(X, y)
     tree_prototype = Node(Float64; val=1.0)
@@ -203,8 +203,8 @@ end
     )
 
     @test basis isa BasisLibrary
-    @test length(basis.terms) == 3  # 1 constant + 2 features
-    @test size(basis.evaluated_terms, 1) == 4  # n_samples
+    @test length(basis.terms) == 3
+    @test size(basis.evaluated_terms, 1) == 4
     @test size(basis.evaluated_terms, 2) == 3
 
     member(tree, loss) = begin
@@ -213,9 +213,9 @@ end
         m
     end
 
-    tree1 = Node(1, Node(Float64; feature=1), Node(Float64; feature=2))  # x1 + x2
-    tree2 = Node(1, Node(Float64; feature=1))  # sin(x1)
-    tree3 = Node(Float64; feature=1)  # x1
+    tree1 = Node(1, Node(Float64; feature=1), Node(Float64; feature=2))
+    tree2 = Node(1, Node(Float64; feature=1))
+    tree3 = Node(Float64; feature=1)
 
     pop = Population([member(tree1, 1.0), member(tree2, 2.0), member(tree3, 3.0)])
 
@@ -287,12 +287,12 @@ end
         ),
     )
 
-    X = Float64[1.0 2.0 3.0 4.0; 0.5 1.0 1.5 2.0]  # 2 features x 4 samples
+    X = Float64[1.0 2.0 3.0 4.0; 0.5 1.0 1.5 2.0]
     y = Float64[3.5, 7.0, 10.5, 14.0]
     dataset = Dataset(X, y)
 
-    tree1 = Node(1, Node(Float64; feature=1), Node(Float64; val=1.0))  # x1 + 1
-    tree2 = Node(1, Node(Float64; feature=2), Node(Float64; val=2.0))  # x2 + 2
+    tree1 = Node(1, Node(Float64; feature=1), Node(Float64; val=1.0))
+    tree2 = Node(1, Node(Float64; feature=2), Node(Float64; val=2.0))
 
     member1 = PopMember(dataset, tree1, options; deterministic=true)
     member1.loss = 1.0
@@ -330,7 +330,7 @@ end
         ),
     )
 
-    X = Float64[1.0 2.0 3.0 4.0; 0.5 1.0 1.5 2.0]  # 2 features x 4 samples
+    X = Float64[1.0 2.0 3.0 4.0; 0.5 1.0 1.5 2.0]
     y = Float64[3.5, 7.0, 10.5, 14.0]
     dataset = Dataset(X, y)
     options = sr_options()

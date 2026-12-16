@@ -62,8 +62,6 @@
         return false, nothing
     end
 
-    # Reproducer for freeze path in watch_stream: read(stream, bytes) can block
-    # even when bytesavailable reports positive bytes.
     watch_stream_input = FakeInputStream(["x"]; reported_bytes=1, read_delay_s=0.2)
     quick_watch, _ = completes_quickly(
         () -> SymbolicRegression.watch_stream(watch_stream_input)
@@ -89,7 +87,6 @@
         UInt8[0x78]
     close(buffer_stream)
 
-    # Reproducer for freeze path in check_for_user_quit.
     slow_input = FakeInputStream(["x"]; reported_bytes=1, read_delay_s=0.2)
     slow_reader = SymbolicRegression.StdinReader(true, slow_input)
     quick_check, result = completes_quickly(
@@ -100,13 +97,11 @@
         @test result == false
     end
 
-    # Parsing should handle CRLF line endings.
     crlf_reader = SymbolicRegression.StdinReader(
         true, FakeInputStream(["q\r\n"]; reported_bytes=3)
     )
     @test SymbolicRegression.check_for_user_quit(crlf_reader)
 
-    # Parsing should handle chunked input where `q` and newline arrive separately.
     chunked_reader = SymbolicRegression.StdinReader(
         true, FakeInputStream(["q", "\n"]; reported_bytes=1)
     )

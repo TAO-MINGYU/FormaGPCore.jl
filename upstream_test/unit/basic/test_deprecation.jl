@@ -7,7 +7,6 @@
     @test last.(options.mutations) == convert(Vector, weights)
     @test_throws ArgumentError MutationWeights(; invalid=1.0)
 
-    # Deprecated kwargs should still work:
     options = Options(;
         mutationWeights=MutationWeights(; mutate_constant=0.0),
         fractionReplacedHof=0.01f0,
@@ -33,7 +32,6 @@
         weight for (mutation, weight) in options.mutations if mutation isa AddNodeMutation
     ) == 1.0
 
-    # Test score_func deprecation
     X = randn(3, 5)
     y = randn(5)
     dataset = Dataset(X, y)
@@ -44,7 +42,6 @@
 
     @test_deprecated score_func(dataset, tree, options) == eval_cost(dataset, tree, options)
 
-    # Test PopMember score deprecation warnings
     X = randn(3, 5)
     y = randn(5)
     dataset = Dataset(X, y)
@@ -52,11 +49,9 @@
     tree = Node(; val=1.0)
     member = PopMember(dataset, tree, options; deterministic=true)
 
-    # Test that accessing .score triggers deprecation warning
     @test_deprecated member.score
     @test (@test_deprecated member.score) == member.cost
 
-    # Test that setting .score triggers deprecation warning
     @test_deprecated member.score = 0.5
     @test member.cost == 0.5
 end

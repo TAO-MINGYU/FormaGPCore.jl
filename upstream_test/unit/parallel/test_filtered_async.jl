@@ -5,17 +5,13 @@
     using Suppressor: Suppressor
     @gensym addprocs rmprocs procs t result future channel
 
-    # n.b., we have to run in main as workers get initialized there,
-    # and complain about not being able to access their own closures.
     expr = quote
-        # Add a worker
         $procs = $Distributed.addprocs(1)
         try
             $Distributed.@everywhere $procs Core.eval(
                 Core.Main, :(using Distributed: Distributed, @spawnat)
             )
 
-            # Import Suppressor in Main for @suppress_err
             $t = $SUM.@filtered_async 42
             $result = fetch($t)
             $Test.@test $result == 42
@@ -24,7 +20,6 @@
             $result = fetch($future)
             $Test.@test $result == 43
 
-            # With no error
             $future = $SUM.@sr_spawner(
                 44, parallelism = :multiprocessing, worker_idx = $procs[1]
             )
@@ -33,7 +28,6 @@
             $Test.@test_nowarn fetch($t)
             $Test.@test take!($channel) == 44
 
-            # With an error - suppress stderr but verify error forwarding works
             $Suppressor.@suppress_err begin
                 $future = $SUM.@sr_spawner(
                     throw(ArgumentError("test multiprocessing error")),
@@ -44,7 +38,6 @@
                 $Test.@test_throws TaskFailedException fetch($t)
             end
 
-            # Test ProcessExitedException filtering (should be filtered out by @filtered_async)
             $t = $SUM.@filtered_async throw($Distributed.ProcessExitedException($procs[1]))
             $Test.@test_nowarn fetch($t)
 

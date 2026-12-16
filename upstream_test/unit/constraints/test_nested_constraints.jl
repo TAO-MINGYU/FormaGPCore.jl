@@ -11,7 +11,6 @@
     end
 
     options = create_options(nothing)
-    # Count max nests:
     tree = cos(exp(exp(exp(exp(Node("x1"))))))
     degree_of_exp = 1
     index_of_exp = findfirst(isequal(exp), options.operators.unaops)
@@ -31,7 +30,6 @@
         tree, degree_of_plus, index_of_plus
     )
 
-    # Test checking for illegal nests:
     x1 = Node("x1")
     options = create_options(nothing)
     tree = cos(cos(x1)) + cos(x1) + exp(cos(x1))

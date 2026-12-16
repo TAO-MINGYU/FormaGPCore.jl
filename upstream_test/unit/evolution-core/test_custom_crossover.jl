@@ -43,7 +43,6 @@ end
     using SymbolicRegression: Dataset, CrossoverResult, with_contents
     using SymbolicRegression.CrossoverModule: crossover_generation
 
-    # A child exceeding curmaxsize always fails the constraint check:
     function oversized_child(member, options, curmaxsize)
         big = Node(Float64; feature=1)
         tree = with_contents(member.tree, big)
@@ -76,8 +75,6 @@ end
     )
         push!(c.attempts, attempt)
         if attempt > 1
-            # Expensive crossovers can stop retrying by returning the
-            # parents' trees unchanged:
             N = typeof(member1.tree)
             return CrossoverResult{N}(;
                 child1=copy(member1.tree), child2=copy(member2.tree)
@@ -134,7 +131,6 @@ end
         return CrossoverResult{N}(; child1=copy(member1.tree), child2=copy(member2.tree))
     end
 
-    # Zero-weight entries are never sampled:
     active = Ref(0)
     inactive = Ref(0)
     options = Options(;
@@ -151,16 +147,13 @@ end
     @test active[] == 10
     @test inactive[] == 0
 
-    # Default is a single SubtreeCrossover:
     default_options = Options(; binary_operators=(+, *))
     @test length(default_options.crossovers) == 1
     @test only(default_options.crossovers) == (SubtreeCrossover() => 1.0)
 
-    # An explicit entry replaces the default of the same type:
     merged = Options(; binary_operators=(+, *), crossovers=(SubtreeCrossover() => 0.5,))
     @test only(merged.crossovers) == (SubtreeCrossover() => 0.5)
 
-    # A new type is added alongside the defaults:
     extended = Options(;
         binary_operators=(+, *), crossovers=(TracingCrossover(Ref(0)) => 0.5,)
     )
@@ -183,8 +176,6 @@ end
     member1 = PopMember(dataset, ex1, options; deterministic=false)
     member2 = PopMember(dataset, ex2, options; deterministic=false)
 
-    # The single-operator default consumes no extra RNG draws relative to
-    # calling crossover_trees directly:
     seed!(17)
     baby1, baby2, accepted, _ = crossover_generation(
         member1, member2, dataset, options.maxsize, options

@@ -11,7 +11,6 @@
     dataset = Dataset(X, y)
     hof = HallOfFame(options, dataset)
 
-    # One iteration = `populations` population-cycles; niterations=1.
     total_cycles = populations
     print_state(cycles_remaining) = @capture_out print_search_state(
         [hof],
@@ -23,13 +22,10 @@
         head_node_occupation=0.0,
     )
 
-    # A single completed population-cycle is only a partial iteration,
-    # so it must not display as a completed iteration.
     partial = print_state([total_cycles - 1])
     @test occursin("Progress: 0 / 1 total iterations", partial)
     @test occursin("(3.226%)", partial)
 
-    # The iteration only counts once all of its population-cycles are done.
     complete = print_state([0])
     @test occursin("Progress: 1 / 1 total iterations", complete)
     @test occursin("(100.000%)", complete)

@@ -42,7 +42,6 @@
         binary_operators=(+,), expression_spec=TemplateExpressionSpec(; structure)
     )
 
-    # Initialization samples with `sample_value` rather than `randn`:
     parameters = _initialize_template_parameters(
         MersenneTwister(0), Vec2, (; p=3), nothing, options
     )
@@ -59,7 +58,6 @@
         parameters=(; p=copy(initial)),
     )
 
-    # Mutation goes through `mutate_value` rather than a numeric factor:
     mutated = mutate_constant(
         copy(ex), 1.0, options, ConstantMutation(), MersenneTwister(0)
     )
@@ -69,7 +67,6 @@
     @test sum(increments) >= 1
     @test all(new.y == old.y for (new, old) in zip(mutated_data, initial))
 
-    # Parameters are packed and unpacked as scalar constants:
     @test DE.count_scalar_constants(ex) == 6
     flat, refs = DE.get_scalar_constants(ex)
     @test flat == [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]

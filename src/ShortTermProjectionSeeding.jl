@@ -427,6 +427,9 @@ function short_term_projection_seed(dataset::Dataset{T}, options::AbstractOption
             ids, scales, ymid, yscale, check_rows, work, fraction, remaining; deadline_ns)
         member === nothing || return member, work
     end
+    member, periodic_work = periodic_phase_seed(dataset, options; remaining=remaining-work, deadline_ns)
+    work += periodic_work
+    member === nothing || return member, work
     member, inverse_work = inverse_composition_seed(dataset, options; remaining=remaining-work, deadline_ns)
     work += inverse_work
     member === nothing || return member, work
@@ -459,9 +462,6 @@ function short_term_projection_seed(dataset::Dataset{T}, options::AbstractOption
     member === nothing || return member, work
     member, wave_work = wave_envelope_seed(dataset, options; remaining=remaining-work, deadline_ns)
     work += wave_work
-    member === nothing || return member, work
-    member, periodic_work = periodic_phase_seed(dataset, options; remaining=remaining-work, deadline_ns)
-    work += periodic_work
     member === nothing || return member, work
     member, third_work = third_branch_seed(dataset, options; remaining=remaining-work, deadline_ns)
     work += third_work

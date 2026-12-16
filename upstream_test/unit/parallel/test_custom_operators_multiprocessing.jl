@@ -14,7 +14,6 @@
         my_complexity(ex) = ceil(Int, length($(get_tree)(ex)) / 2)
     end
 
-    # This is needed as workers are initialized in `Core.Main`!
     if (@__MODULE__) != Core.Main
         Core.eval(Core.Main, defs)
         eval(

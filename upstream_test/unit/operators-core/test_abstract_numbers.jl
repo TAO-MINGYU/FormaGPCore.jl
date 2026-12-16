@@ -27,7 +27,6 @@
             hof = if T == ComplexF16
                 equation_search([dataset]; options=options, niterations=1_000_000_000)
             else
-                # Should automatically find correct type:
                 equation_search(X, y; options=options, niterations=1_000_000_000)
             end
 

@@ -20,7 +20,6 @@
         )
     end
 
-    # Initialize functions in Base....
     for unaop in
         [cos, exp, safe_log, safe_log2, safe_log10, safe_sqrt, relu, gamma, safe_acosh],
         binop in [sub]
@@ -30,10 +29,8 @@
             options = make_options()
             @extend_operators options
 
-            # for unaop in
             f_true = (x,) -> binop(abs(3.0 * unaop(x))^2.0, -1.2)
 
-            # binop at outside:
             const_tree = Node(
                 5,
                 (^)(Node(2, Node(; val=3.0) * Node(1, Node("x1"))), 2.0),
@@ -50,14 +47,11 @@
 
             result = eval(Meta.parse(string_tree(const_tree, options)))
 
-            # Test Basics
             @test n == 9
             @test result == true_result
 
             types_to_test = [Float32, Float64, BigFloat]
             if unaop == cos
-                # Other unary operators produce numbers too large
-                # to do meaningful tests
                 types_to_test = [Float16, types_to_test...]
             end
             for T in types_to_test
@@ -87,18 +81,15 @@
                 test_y, complete = eval_tree_array(tree, X, make_options())
                 test_y2, complete2 = differentiable_eval_tree_array(tree, X, make_options())
 
-                # Test Evaluation
                 @test complete == true
                 @test all(abs.(test_y .- y) / N .< zero_tolerance)
                 @test complete2 == true
                 @test all(abs.(test_y2 .- y) / N .< zero_tolerance)
 
-                # Test loss:
                 @test abs(eval_loss(tree, dataset, make_options())) < zero_tolerance
                 @test eval_loss(tree, dataset, make_options()) ==
                     eval_cost(dataset, tree, make_options())[2]
 
-                #Test Scoring
                 @test abs(eval_cost(dataset, tree, make_options(; parsimony=0.0))[1]) <
                     zero_tolerance
                 @test eval_cost(dataset, tree, make_options(; parsimony=1.0))[1] > 1.0
@@ -110,7 +101,6 @@
                 @test eval_cost(dataset_with_larger_baseline, tree_bad, make_options())[1] <
                     eval_cost(dataset, tree_bad, make_options())[1]
 
-                # Test gradients:
                 df_true = x -> ForwardDiff.derivative(f_true, x)
                 dy = T.(df_true.(X[1, :]))
                 test_dy = ForwardDiff.gradient(

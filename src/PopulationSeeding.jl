@@ -639,10 +639,12 @@ end
 
 include("ProfileDiverseSeeding.jl")
 include("MultiplicativeSeeding.jl")
+include("WeightedProjectionSeeding.jl")
 include("DimensionalStructureSeeding.jl")
 include("DimensionalInverseSeeding.jl")
 include("DimensionalMonomialSeeding.jl")
 include("PolynomialSeeding.jl")
+include("ImplicitProjectionSeeding.jl")
 include("TemporalPolynomialSeeding.jl")
 include("OscillationSeeding.jl")
 include("ExponentialLinkSeeding.jl")

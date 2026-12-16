@@ -15,7 +15,6 @@
 
         JET.test_package(SymbolicRegression; target_defined_modules=true)
 
-        # JET throws on failure, so reaching here means success.
         @test true
     end
 end

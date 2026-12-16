@@ -43,8 +43,6 @@ proc start_julia {julia_bin prompt} {
     }
 }
 
-# Negative control: overwrite the nonblocking helper with a blocking mutation and
-# prove that this process-level test rejects it.
 start_julia $julia_bin $prompt
 send -- "using SymbolicRegression\r"
 set timeout 180
@@ -71,7 +69,6 @@ expect {
     eof { fail "julia exited while loading SymbolicRegression" }
 }
 
-# With a real TTY, starting stdin monitoring must return without blocking.
 send -- "SymbolicRegression.watch_stream(stdin); println(\"$watch_token\")\r"
 set timeout 3
 expect {

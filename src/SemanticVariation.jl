@@ -127,6 +127,8 @@ function fill_gene!(x, X, t::Gene, p, k, scratch, depth)
         x .= log.(ifelse.(x .> 0, x, NaN))
     elseif op === :sqrt
         x .= sqrt.(ifelse.(x .>= 0, x, NaN))
+    elseif op === :square
+        x .*= x
     elseif op === :exp
         x .= exp.(x)
     elseif op === :sin

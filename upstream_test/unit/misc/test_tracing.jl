@@ -15,8 +15,6 @@
     member.ref = 2
     member.parent = 1
 
-    # Survivor from a previous iteration that was not recorded in this
-    # iteration's `mutations` must not raise KeyError.
     trace_optimization!(trace, member, 1, 2, false, options)
 
     @test haskey(mutations, "2")

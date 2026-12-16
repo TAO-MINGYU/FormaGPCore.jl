@@ -1,6 +1,5 @@
 using Literate: Literate
 
-# Function to process literate blocks in test files
 function process_literate_blocks(base_path="test")
     test_dir = joinpath(@__DIR__, "..", base_path)
     for (dirpath, _, files) in walkdir(test_dir)
@@ -32,41 +31,34 @@ function process_block_content(indent, block_content)
         return ""
     end
     indent_length = length(indent)
-    # Filter out formatter directive lines
     lines = split(block_content, '\n')
     lines = filter(line -> !startswith(strip(line), "#! format:"), lines)
     stripped_lines = [
         if startswith(line, indent)
-            line[(length(indent) + 1):end]  # Only remove exactly the indent prefix
+            line[(length(indent) + 1):end]
         else
-            line  # Keep the line as is if it doesn't have the expected indent
+            line
         end for line in lines
     ]
     return strip(join(stripped_lines, '\n'))
 end
 
 function process_literate_block(output_file, content, source_file)
-    # Create a temporary .jl file
     temp_file = tempname() * ".jl"
     write(temp_file, content)
 
-    # Process the temporary file with Literate.markdown
     output_dir = joinpath(@__DIR__, "src", "examples")
-    base_name = first(splitext(basename(output_file))) # Remove any existing extension
+    base_name = first(splitext(basename(output_file)))
 
     Literate.markdown(temp_file, output_dir; name=base_name, documenter=true)
 
-    # Generate the relative path for EditURL
     edit_path = relpath(source_file, output_dir)
 
-    # Read the generated markdown file
     md_file = joinpath(output_dir, base_name * ".md")
     md_content = read(md_file, String)
 
-    # Replace the existing EditURL with the correct one
     new_content = replace(md_content, r"EditURL = .*" => "EditURL = \"$edit_path\"")
 
-    # Add a codeblock at the end with the raw julia source
     new_content = replace(
         new_content,
         r"\*This page was generated using \[Literate\.jl\]\(https://github\.com/fredrikekre/Literate\.jl\)\.\*" => """
@@ -89,7 +81,6 @@ function process_literate_block(output_file, content, source_file)
     """,
     )
 
-    # Write the updated content back to the file
     write(md_file, new_content)
 
     @info "Processed literate block to $md_file with EditURL set to $edit_path"

@@ -49,7 +49,6 @@
         @test eval_loss(Node(; val=1.0), d, options; idx=[1, 2]) == sum(d.X[:, [1, 2]])
     end
 
-    # Test type mismatch errors
     let
         x = randn(MersenneTwister(0), Float32, 100)
         y = randn(MersenneTwister(1), Float64, 100)

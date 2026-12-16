@@ -19,14 +19,12 @@
     @test check_constraints(tree, options) == true
     @test check_constraints(violating_tree, options) == false
 
-    # https://github.com/MilesCranmer/PySR/issues/896
     x1 = Node(; feature=1)
-    complex_expr = x1 * x1 * x1 * x1 * x1  # Complex expression with complexity > 4
-    inv_complex = Node(1, complex_expr)  # _inv applied to complex expression
-    binary_with_nested_inv = Node(5, x1, inv_complex)  # _inv nested inside binary op, not at root
+    complex_expr = x1 * x1 * x1 * x1 * x1
+    inv_complex = Node(1, complex_expr)
+    binary_with_nested_inv = Node(5, x1, inv_complex)
     @test check_constraints(binary_with_nested_inv, options) == false
 
-    # Test complexity constraints:
     options = Options(; binary_operators=(+, *), maxsize=5)
     @extend_operators options
     x1, x2, x3 = [Node(; feature=i) for i in 1:3]
@@ -35,7 +33,6 @@
     @test check_constraints(tree, options) == true
     @test check_constraints(violating_tree, options) == false
 
-    # Also test for custom complexities:
     options = Options(;
         binary_operators=(+, *), maxsize=5, complexity_of_operators=[(*) => 3]
     )
@@ -45,7 +42,6 @@
     )
     @test check_constraints(violating_tree, options) == true
 
-    # Test for depth constraints:
     options = Options(;
         binary_operators=(+, *), unary_operators=(cos,), maxsize=100, maxdepth=3
     )

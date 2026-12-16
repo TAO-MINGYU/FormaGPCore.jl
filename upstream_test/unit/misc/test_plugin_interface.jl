@@ -24,7 +24,6 @@
         MutationEvent,
         MutationWeights
     using Test
-    # No-plugin Options (legacy adaptive parsimony off, no auto-inject).
     opts = Options(;
         binary_operators=[+, *],
         use_frequency=false,
@@ -34,7 +33,6 @@
     )
     @test opts.plugins isa Tuple{}
 
-    # Dummy plugin exercises every default hook contract.
     struct DummyPlugin <: AbstractPlugin end
     p = DummyPlugin()
     @test init_plugin_state(p, opts, nothing) === nothing
@@ -56,8 +54,6 @@
     @test !callback_called[]
     s = nothing
 
-    # Observers default to no-op (return nothing). Hooks follow the convention
-    # (state, plugin, ...) so the mutated `state` is first.
     @test on_search_start!(s, p, nothing, opts, nothing) === nothing
     @test on_search_end!(s, p, nothing, nothing, opts, nothing) === nothing
     @test on_generation_end!(s, p, nothing, nothing, opts, nothing, nothing) === nothing
@@ -67,8 +63,6 @@
     ) === nothing
     @test MutationEvent(false, 1, nothing, 1, nothing, 1) isa MutationEvent{Int,Int}
 
-    # Factory defaults: init_member returns nothing, fork_plugin_state
-    # deepcopies the head state.
     @test init_member(s, p, nothing, opts) === nothing
     head = Ref(3)
     snap = fork_plugin_state(head, p, nothing)
@@ -76,24 +70,19 @@
     @test snap !== head
     @test refresh_worker_plugin_state(snap, head, p, nothing) === snap
 
-    # Modifier defaults return 1.0 (multiplicative identity).
     @test tournament_cost_multiplier(s, p, nothing, opts) == 1.0
     acceptance_ctx = MutationAcceptanceContext(nothing, nothing, 0.0, 0.0)
     @test mutation_acceptance_multiplier(s, p, acceptance_ctx, opts) == 1.0
 
     @test wrap_mutation_step(s, p) === nothing
 
-    # on_cycle_start! default is no-op.
     @test on_cycle_start!(s, p, 1, 3, opts) === nothing
 
-    # Mutation contexts: no context by default; conditioning defaults to no-op.
     @test prepare_mutation_context(OperatorMutation()) === nothing
     @test condition_mutation!(
         prepare_mutation_context(ConstantMutation()), s, p, ConstantMutation(), opts
     ) === nothing
 
-    # Conditioner default leaves weights untouched. `weights` is the mutated
-    # arg → first; then state, then plugin.
     w = deepcopy(opts.mutations)
     before = deepcopy(w)
     @test condition_mutation_weights!(w, s, p, nothing, opts, 20, 2) === nothing
@@ -171,7 +160,6 @@ end
         on_cycle_end!
     using Test
 
-    # Use a channel to safely count from multiple threads/tasks.
     counter_ch = Channel{Any}(10_000)
 
     struct LifecyclePlugin <: AbstractPlugin
@@ -184,8 +172,6 @@ end
     SymbolicRegression.init_plugin_state(p::LifecyclePlugin, options, datasets) = LifecyclePluginState(
         p.counter_ch
     )
-    # Share the head state's channel with workers (default fork deepcopies,
-    # which would isolate the channel and lose worker-side events).
     SymbolicRegression.fork_plugin_state(
         head::LifecyclePluginState, ::LifecyclePlugin, dataset
     ) = head
@@ -300,7 +286,6 @@ end
     SymbolicRegression.init_plugin_state(p::InitMemberPlugin, o, d) = InitMemberPluginState(
         p.calls
     )
-    # Return nothing to fall through to gen_random_tree, but count calls
     SymbolicRegression.init_member(
         s::InitMemberPluginState, ::InitMemberPlugin, dataset, options
     ) = (s.calls[] += 1; nothing)
@@ -384,7 +369,6 @@ end
     @test_throws ArgumentError resolve_init_member(
         (nothing, nothing), (SeederA(), SeederB()), dataset, opts
     )
-    # A single provider still works:
     @test resolve_init_member((nothing,), (SeederA(),), dataset, opts) !== nothing
 end
 
@@ -393,7 +377,6 @@ end
     import SymbolicRegression: AbstractPlugin, MutationEvent, on_mutation_end!
     using Test
 
-    # Collect MutationEvent values via a Channel
     events_ch = Channel{MutationEvent{Float32,Float32}}(10_000)
 
     struct MutEvalPlugin <: AbstractPlugin
@@ -405,7 +388,6 @@ end
     SymbolicRegression.init_plugin_state(p::MutEvalPlugin, o, d) = MutEvalPluginState(
         p.events_ch
     )
-    # Share the channel with workers (default fork deepcopies → events lost).
     SymbolicRegression.fork_plugin_state(
         head::MutEvalPluginState, ::MutEvalPlugin, dataset
     ) = head
@@ -421,8 +403,6 @@ end
         return nothing
     end
 
-    # maxsize=5 ensures add_node frequently hits the constraint limit,
-    # producing events without an after_loss reliably.
     opts = Options(;
         binary_operators=[+, *],
         populations=2,
@@ -439,7 +419,6 @@ end
     close(events_ch)
     events = collect(events_ch)
 
-    # Hook fired at all
     @test length(events) > 0
 
     for ev in events
@@ -452,14 +431,11 @@ end
         @test isfinite(ev.before_loss)
     end
 
-    # Both accepted and rejected mutations should appear (over many calls)
     @test any(ev.accepted for ev in events)
     @test any(!ev.accepted for ev in events)
 
-    # Some events should have finite after_loss (valid evaluations occurred)
     @test any(ev.after_loss !== nothing && isfinite(ev.after_loss) for ev in events)
 
-    # Some events should have no after_loss (constraint failure or NaN eval)
     @test any(isnothing(ev.after_loss) for ev in events)
 end
 
@@ -468,8 +444,6 @@ end
     using SymbolicRegression: AbstractPlugin
     using Test
 
-    # Plugin that zeroes out `mutate_constant` from its dispatched method.
-    # Verifies the engine layers plugin conditioning on top of its own.
     struct ZeroConstPlugin <: AbstractPlugin
         calls::Base.RefValue{Int}
     end

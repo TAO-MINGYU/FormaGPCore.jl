@@ -45,7 +45,6 @@ const props = defineProps({
   }
 })
 
-// Platform avatars mapping
 const platformAvatars = {
   github: 'https://img.icons8.com/ios-filled/50/github.png',
   gitlab: 'https://img.icons8.com/ios-filled/50/gitlab.png',
@@ -57,19 +56,15 @@ const platformAvatars = {
 }
 
 const getAvatarUrl = computed(() => {
-  // If custom avatar is provided, use it
   if (props.avatar) {
     return props.avatar
   }
-  // If platform is specified, use platform avatar
   if (props.platform && platformAvatars[props.platform.toLowerCase()]) {
     return platformAvatars[props.platform.toLowerCase()]
   }
-  // Default to user avatar
   return platformAvatars.user
 })
 
-// Color function remains the same
 const getColor = (name) => {
   const colors = [
     '#3eaf7c', // green

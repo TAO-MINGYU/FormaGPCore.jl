@@ -1,4 +1,3 @@
-// .vitepress/theme/index.ts
 import { h } from 'vue'
 import DefaultTheme from 'vitepress/theme'
 import type { Theme as ThemeConfig } from 'vitepress'
@@ -22,9 +21,8 @@ export const Theme: ThemeConfig = {
   Layout() {
     return h(DefaultTheme.Layout, null, {
       'nav-bar-content-after': () => [
-        h(NolebaseEnhancedReadabilitiesMenu), // Enhanced Readabilities menu
+        h(NolebaseEnhancedReadabilitiesMenu),
       ],
-      // A enhanced readabilities menu for narrower screens (usually smaller than iPad Mini)
       'nav-screen-content-after': () => h(NolebaseEnhancedReadabilitiesScreenMenu),
     })
   },
@@ -34,7 +32,6 @@ export const Theme: ThemeConfig = {
     app.component('AuthorBadge', AuthorBadge)
     app.component('Authors', Authors)
 
-    // Auto-collapse MultitargetSRRegressor documentation
     if (typeof window !== 'undefined') {
       router.onAfterRouteChange = () => {
         setTimeout(() => {

@@ -27,11 +27,8 @@
 
     best = dominating[end]
 
-    # Test the cost
     @test best.loss < maximum_residual / 10
 
-    # Do search again, but with saved state:
-    # We do 0 iterations to make sure the state is used.
     println("Passed.")
     println("Testing whether state saving works.")
     new_state, new_hall_of_fame = equation_search(

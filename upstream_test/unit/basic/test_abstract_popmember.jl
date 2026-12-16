@@ -3,7 +3,6 @@
     using DynamicExpressions
     using Test
 
-    # Julia < 1.11 does not define Base.@unstable. Use a no-op fallback.
     if !isdefined(Base, Symbol("@unstable"))
         macro unstable(ex)
             return esc(ex)
@@ -13,7 +12,6 @@
     import SymbolicRegression.PopMemberModule: create_child
     import SymbolicRegression: strip_metadata
 
-    # Define a custom PopMember that tracks generation count
     mutable struct CustomPopMember{T,L,N<:AbstractExpression{T}} <:
                    SymbolicRegression.AbstractPopMember{T,L,N}
         tree::N
@@ -23,10 +21,9 @@
         complexity::Int
         ref::Int
         parent::Int
-        generation::Int  # Custom field to track generation
+        generation::Int
     end
 
-    # # Direct constructor that matches field order
     function CustomPopMember(
         tree::N,
         cost::L,
@@ -59,11 +56,10 @@
             complexity,
             abs(rand(Int)),
             parent,
-            0,  # Initial generation
+            0,
         )
     end
 
-    # Constructor for Population initialization (dataset, tree, options)
     function CustomPopMember(
         dataset::SymbolicRegression.Dataset, tree, options; parent=-1, deterministic=nothing
     )
@@ -81,20 +77,18 @@
             complexity,
             abs(rand(Int)),
             parent,
-            0,  # Initial generation
+            0,
         )
     end
 
     @unstable DynamicExpressions.constructorof(::Type{<:CustomPopMember}) = CustomPopMember
 
-    # Define with_type_parameters for CustomPopMember
     @unstable function DynamicExpressions.with_type_parameters(
         ::Type{<:CustomPopMember}, ::Type{T}, ::Type{L}, ::Type{N}
     ) where {T,L,N}
         return CustomPopMember{T,L,N}
     end
 
-    # Define copy for CustomPopMember
     function Base.copy(p::CustomPopMember)
         return CustomPopMember(
             copy(p.tree),
@@ -179,7 +173,6 @@
         )
     end
 
-    # Test that we can run equation_search with CustomPopMember
     X = randn(Float32, 2, 100)
     y = @. X[1, :]^2 - X[2, :]
 
@@ -193,32 +186,26 @@
         seed=0,
     )
 
-    # Test that options were created with correct type
     @test options.popmember_type == CustomPopMember
 
     hall_of_fame = equation_search(
         X, y; options=options, guesses=["x1 - x2"], niterations=2, parallelism=:serial
     )
 
-    # Verify that we got results
     @test sum(hall_of_fame.exists) > 0
 
-    # Verify that the members are CustomPopMember
     for i in eachindex(hall_of_fame.members, hall_of_fame.exists)
         if hall_of_fame.exists[i]
             @test hall_of_fame.members[i] isa CustomPopMember
-            # Check that generation field exists
             @test hall_of_fame.members[i].generation >= 0
         end
     end
 
-    # Verify we can extract the best member
     best_idx = findlast(hall_of_fame.exists)
     @test !isnothing(best_idx)
     best_member = hall_of_fame.members[best_idx]
     @test best_member isa CustomPopMember
 
-    # Test that guesses API returns CustomPopMember instances
     guess_X = randn(Float32, 2, 80)
     guess_y = @. guess_X[1, :] - guess_X[2, :]
     guess_dataset = SymbolicRegression.Dataset(guess_X, guess_y)
@@ -246,7 +233,6 @@
     @test parsed_member isa CustomPopMember{Float32,Float32}
     @test isapprox(parsed_member.loss, 0.0f0; atol=1.0f-6)
 
-    # Confirm equation_search accepts guesses with CustomPopMember
     hof_from_guess = equation_search(
         guess_X,
         guess_y;

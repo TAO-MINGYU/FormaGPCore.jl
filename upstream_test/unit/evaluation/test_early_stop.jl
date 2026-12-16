@@ -25,7 +25,6 @@ end
     using SymbolicRegression
     using Random
 
-    # Regression test for https://github.com/MilesCranmer/SymbolicRegression.jl/issues/178
 
     rng = MersenneTwister(42)
     X = randn(rng, 2, 10)
@@ -42,7 +41,6 @@ end
         tournament_selection_n=2,
     )
 
-    # Manually create saved state
     dataset = Dataset(X, y)
     plugin_states = SymbolicRegression.init_plugin_states(options, dataset)
     pop1 = Population(
@@ -57,7 +55,6 @@ end
     saved_hof = [hof]
     saved_state = (saved_pops, saved_hof)
 
-    # Run with niterations=0 - should preserve populations
     result_pops, result_hof = equation_search(
         X,
         y;
@@ -68,7 +65,6 @@ end
         return_state=true,
     )
 
-    # Verify populations are preserved (not reset to size 1)
     @test length(result_pops[1]) == 2
     @test all(pop -> length(pop.members) == 5, result_pops[1])
 end

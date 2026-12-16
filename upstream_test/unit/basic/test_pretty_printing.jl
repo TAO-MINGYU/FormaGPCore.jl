@@ -17,7 +17,6 @@
     s_member = shower(member)
     @test s_member == "PopMember(tree = ((x ^ 2.0) + 1.5), loss = 16.25, cost = 1.0)"
 
-    # New options shouldn't change this
     options = Options(; binary_operators=[-, /])
     s_member = shower(member)
     @test s_member == "PopMember(tree = ((x ^ 2.0) + 1.5), loss = 16.25, cost = 1.0)"
@@ -85,7 +84,6 @@ end
     end
     @test strip(s) == "cos(x) + (y * y)"
 
-    # Works with the tree itself too
     s = @capture_out begin
         print_tree(get_tree(ex), options)
     end
@@ -93,8 +91,6 @@ end
     s = sprint((io, ex) -> print_tree(io, ex, options), get_tree(ex))
     @test strip(s) == "cos(x1) + (x2 * x2)"
 
-    # Updating options won't change printout, UNLESS
-    # we pass the options.
     options = Options(; binary_operators=[/, *, -, +], unary_operators=[sin])
 
     s = @capture_out begin
@@ -117,7 +113,6 @@ end
     5387438743 ...
     - y^2\n"""
 
-    # Note how we have special treatment of explicit newlines:
     test_equation_string = "(\nB = ( -0.012549, 0.0086419, 0.6175 )\nF_d = (-0.051546) * v\n)"
     @test wrap_equation_string(test_equation_string, 4, 1000) == """(
     B = ( -0.012549, 0.0086419, 0.6175 )
@@ -149,13 +144,11 @@ end
     ex = x1 > x2
     ex2 = x1 >= x2
 
-    # Pretty printing should use symbols
     pretty_str = string_tree(ex; pretty=true)
     pretty_str2 = string_tree(ex2; pretty=true)
     @test pretty_str == "x1 > x2"
     @test pretty_str2 == "x1 >= x2"
 
-    # Serialization should use function names
     serialized_str = string_tree(ex)
     serialized_str2 = string_tree(ex2)
     @test serialized_str == "greater(x1, x2)"

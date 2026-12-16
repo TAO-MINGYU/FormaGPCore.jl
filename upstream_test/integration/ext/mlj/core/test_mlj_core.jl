@@ -12,7 +12,6 @@
     rng = MersenneTwister(0)
     X = (a=rand(rng, 32), b=rand(rng, 32))
     y = X.a .^ 2.1
-    # We also make sure the deprecated npop and npopulations still work:
     model = SRRegressor(; niterations=10, npop=1000, npopulations=15, stop_kws...)
     mach = machine(model, X, y)
     fit!(mach)
@@ -21,14 +20,12 @@
     ypred_good = predict(mach, X)
     @test sum(abs2, predict(mach, X) .- y) / length(y) < 1e-4
 
-    # Check that we can choose the equation
     ypred_same = predict(mach, (data=X, idx=rep.best_idx))
     @test ypred_good == ypred_same
 
     ypred_bad = predict(mach, (data=X, idx=1))
     @test ypred_good != ypred_bad
 
-    # Smoke test SymbolicUtils
     eqn = node_to_symbolic(rep.equations[rep.best_idx], model)
     n = symbolic_to_node(eqn, model)
     eqn2 = convert(SymbolicUtils.BasicSymbolic, n, model)
@@ -56,7 +53,6 @@ end
     )
     ypred_good = predict(mach, X)
 
-    # Test that we can choose the equation
     ypred_same = predict(mach, (data=X, idx=rep.best_idx))
     @test ypred_good == ypred_same
 
@@ -108,14 +104,11 @@ end
     X = randn(rng, 100, 3)
     Y = X
 
-    # Create a temporary directory
     temp_dir = mktempdir()
 
-    # Set the run_id and output_directory
     run_id = "test_run"
     output_directory = temp_dir
 
-    # Instantiate the model with the specified run_id and output_directory
     model = MultitargetSRRegressor(;
         niterations=10, run_id=run_id, output_directory=output_directory, stop_kws...
     )
@@ -123,15 +116,12 @@ end
     mach = machine(model, X, Y)
     fit!(mach)
 
-    # Check predictions
     @test sum(abs2, predict(mach, X) .- Y) / length(X) < 1e-5
 
-    # Load the output CSV file
     for i in 1:3
         csv_file = joinpath(output_directory, run_id, "hall_of_fame_output$(i).csv")
         csv_content = read(csv_file, String)
 
-        # Parse the CSV content using regex
         lines = split(csv_content, '\n')
         header = split(lines[1], ',')
         data_lines = lines[2:end]
@@ -199,10 +189,8 @@ end
     rng = MersenneTwister(0)
     mach = machine(model, randn(rng, 32, 3), randn(rng, 32))
     fit!(mach)
-    # Ensure that the hall of fame is empty:
     _, hof = mach.fitresult.state
     hof.exists .= false
-    # Recompute the report:
     mach.report[:fit] = SymbolicRegression.MLJInterfaceModule.full_report(
         model, mach.fitresult
     )
@@ -217,7 +205,6 @@ end
     rng = MersenneTwister(0)
     mach = machine(model, randn(rng, 32, 3), randn(rng, 32, 3))
     fit!(mach)
-    # Ensure that the hall of fame is empty:
     _, hofs = mach.fitresult.state
     foreach(hofs) do hof
         hof.exists .= false
@@ -242,7 +229,6 @@ end
 
     include(joinpath(@__DIR__, "..", "..", "..", "..", "test_params.jl"))
 
-    # Test that parameter changes are respected and incompatible changes throw errors
     rng = MersenneTwister(0)
     X = (x1=randn(rng, 50), x2=randn(rng, 50))
     y = @. 2.0 * X.x1 + 3.0 * X.x2
@@ -254,12 +240,10 @@ end
     mach = machine(model, X, y)
     @suppress fit!(mach, verbosity=0)
 
-    # Test compatible parameter change
     model.tournament_selection_n = 20
     @suppress fit!(mach, verbosity=0)
-    @test mach.fitresult.options.tournament_selection_n == 20  # Should be updated
+    @test mach.fitresult.options.tournament_selection_n == 20
 
-    # Test incompatible parameter change throws error with correct message
     model.populations = 4
     err = @test_throws WarmStartIncompatibleError @suppress fit!(mach, verbosity=0)
     @test :populations ∈ err.value.fields

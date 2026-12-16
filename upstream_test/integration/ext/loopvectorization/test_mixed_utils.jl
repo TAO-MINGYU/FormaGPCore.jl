@@ -19,8 +19,8 @@ function test_mixed(i, batching::Bool, weighted::Bool, parallelism)
     Random.seed!(0)
 
     if i == 0
-        progress = true #Also try the progress bar.
-        warmup_maxsize_by = 0.5f0 #Smaller maxsize at first, build up slowly
+        progress = true
+        warmup_maxsize_by = 0.5f0
         optimizer_algorithm = "BFGS"
         tournament_selection_p = 0.8
     elseif i == 1
@@ -47,7 +47,7 @@ function test_mixed(i, batching::Bool, weighted::Bool, parallelism)
         SymbolicRegression.Options(;
             unary_operators=(cos,),
             batching=batching,
-            parsimony=0.0f0, # Required for scoring
+            parsimony=0.0f0,
             early_stop_condition=1e-6,
         )
     else
@@ -78,8 +78,6 @@ function test_mixed(i, batching::Bool, weighted::Bool, parallelism)
     (y, hallOfFame, dominating) = if weighted
         mask = rand(100) .> 0.5
         weights = map(x -> convert(T, x), mask)
-        # Completely different function superimposed - need
-        # to use correct weights to figure it out!
         y = (2 .* cos.(X[4, :])) .* weights .+ (1 .- weights) .* (5 .* X[2, :])
         hallOfFame = equation_search(
             X,
@@ -97,7 +95,6 @@ function test_mixed(i, batching::Bool, weighted::Bool, parallelism)
         y = 2 * cos.(X[4, :])
         niterations = 2
         if multi
-            # Copy the same output twice; make sure we can find it twice
             y = repeat(y, 1, 2)
             y = transpose(y)
             niterations = 20
@@ -119,29 +116,23 @@ function test_mixed(i, batching::Bool, weighted::Bool, parallelism)
         (y, hallOfFame, dominating)
     end
 
-    # For brevity, always assume multi-output in this test:
     for dom in dominating
         @test length(dom) > 0
         best = dom[end]
-        # Assert we created the correct type of trees:
         @test node_type(typeof(best.tree)) <: Node{T}
 
-        # Test the cost
         @test best.loss < maximum_residual
-        # Test the actual equation found:
         testX = randn(MersenneTwister(1), T, 5, 100)
         true_y = 2 * cos.(testX[4, :])
         predicted_y, flag = eval_tree_array(best.tree, testX, options)
 
         @test flag
         if parallelism == :multiprocessing && turbo
-            # TODO: For some reason this test does a bit worse
             @test sum(abs, true_y .- predicted_y) < maximum_residual * 50
         else
             @test sum(abs, true_y .- predicted_y) < maximum_residual
         end
 
-        # eval evaluates inside global
     end
 
     return println("Passed.")

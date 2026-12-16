@@ -3,7 +3,7 @@ using DynamicExpressions: Expression, Node, constructorof, get_child, get_tree
 using Random: randperm
 using Optim: BFGS
 using LossFunctions: L2DistLoss
-using ..CoreModule: create_expression, dimension_policy, safe_log, safe_sqrt, safe_pow, get_indices
+using ..CoreModule: create_expression, dimension_policy, safe_log, safe_sqrt, safe_pow, square, get_indices
 using ..CoreModule.OptionsModule: LeastSquaresBFGSOptimizer, nominal_cycles
 using ..CoreModule.ExponentPolicyModule: exponent_policy, candidate_values
 using ..PopMemberModule: PopMember
@@ -22,6 +22,7 @@ include("NestedCrossover.jl")
 function operator_indices(options)
     bin, una = options.operators.binops, options.operators.unaops
     return (; add=findfirst(==(+),bin), multiply=findfirst(==(*),bin),
+        subtract=findfirst(==(-),bin), square=findfirst(==(square),una),
         power=findfirst(f -> f === (^) || f === safe_pow,bin),
         inv=findfirst(==(/),bin), sin=findfirst(==(sin),una), cos=findfirst(==(cos),una),
         exp=findfirst(==(exp),una), sqrt=findfirst(f -> f === sqrt || f === safe_sqrt, una),
@@ -103,7 +104,7 @@ function encode_subtree(t,ops)::Union{Nothing,Gene}
     if t.degree == 1
         x = encode_subtree(a,ops)
         isnothing(x) && return nothing
-        for op in (:sin,:cos,:exp,:log,:sqrt)
+        for op in (:sin,:cos,:exp,:log,:sqrt,:square)
             t.op == getproperty(ops,op) && return unary(op,x)
         end
         return nothing
@@ -117,6 +118,20 @@ function encode_subtree(t,ops)::Union{Nothing,Gene}
         a.degree == 0 && a.constant && return scaled_gene(d,Float64(a.val))
         x = encode_subtree(a,ops)
         return x === nothing ? nothing : binary(:multiply,x,d)
+    end
+    if t.op == ops.subtract
+        if a.degree == 0 && a.constant
+            y = encode_subtree(b, ops)
+            y === nothing && return nothing
+            return affine(:phase, scaled_gene(y, -1.0), Float64(a.val))
+        end
+        x = encode_subtree(a, ops)
+        x === nothing && return nothing
+        if b.degree == 0 && b.constant
+            return affine(:phase, x, -Float64(b.val))
+        end
+        y = encode_subtree(b, ops)
+        return y === nothing ? nothing : binary(:add, x, scaled_gene(y, -1.0))
     end
     (t.op == ops.add || t.op == ops.multiply) || return nothing
     if a.degree == 0 && a.constant

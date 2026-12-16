@@ -47,11 +47,9 @@ end
     structure = TemplateStructure{(:f, :g)}(((; f, g), (x1, x2, x3)) -> f(x1, x2) + g(x3))
     @test structure.num_features == (; f=2, g=1)
 
-    # Zero-argument subexpressions still act as a Float64 zero:
     structure2 = TemplateStructure{(:f, :g)}(((; f, g), (x1,)) -> f(x1) + g())
     @test structure2.num_features == (; f=1, g=0)
 
-    # Explicit num_features bypasses inference (combiner must not be called):
     structure3 = TemplateStructure{(:f,)}(
         ((; f), (x1,)) -> error("combiner should not run"); num_features=(; f=1)
     )

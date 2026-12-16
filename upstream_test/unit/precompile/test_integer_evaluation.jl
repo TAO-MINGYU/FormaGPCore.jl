@@ -3,7 +3,6 @@
     using Random
     include(joinpath(@__DIR__, "..", "..", "test_params.jl"))
 
-    # Test evaluation on integer-based trees.
     options = Options(;
         default_params..., binary_operators=(+, *, /, -), unary_operators=(square,)
     )

@@ -11,25 +11,12 @@
     using SymbolicRegression: Dataset, Options, PopMember
     using SymbolicRegression.ConstantOptimizationModule: _optimize_constants
 
-    # Issue #568:
-    # The constant-optimization restart loop used the PopMember type parameter `T`
-    # (which can be non-scalar) when generating noise:
-    #     randn(rng, T, size(x0)...)   # BUG
-    #
-    # But x0 is a vector of scalar constants, so noise must be drawn from eltype(x0).
-    #
-    # This test uses:
-    # - a real Dataset{T} where each feature/target is itself a small vector-like object,
-    # - a real DynamicExpressions.Expression{T} with a constant of type T,
-    # - a real optimization run via `_optimize_constants`.
 
-    # A small vector-like custom type (stands in for "T is a vector"):
     struct Vec2
         x::Float64
         y::Float64
     end
 
-    # Implement the DynamicExpressions ValueInterface so scalar constants can be packed/unpacked.
     get_number_type(::Type{Vec2}) = Float64
     count_scalar_constants(::Vec2) = 2
     function pack_scalar_constants!(nvals::AbstractVector{<:Number}, idx::Int, v::Vec2)
@@ -51,10 +38,8 @@
 
     operators = OperatorEnum(1 => (), 2 => ())
 
-    # Constant expression of type Vec2; its scalar constants are [x, y].
     ex = Expression(Node(Vec2; val=Vec2(1.0, 2.0)); operators, variable_names=["x1"])
 
-    # Loss depends on the constant Vec2 value and the (Vec2) targets.
     function loss(ex::Expression{Vec2}, dataset::Dataset{Vec2,Float64}, _options)
         c = get_tree(ex).val::Vec2
         s = 0.0

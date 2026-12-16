@@ -160,7 +160,7 @@ function noise_risk_index(front, X, y, options; refit=false)
         residual = (target .- values) .* weights
         press,peak,r = deletion_risk(tree,inputs,values,residual,weights,options)
         adjustment = log(press) - log(mse) + 0.5 * peak
-        scores[i] = log(mse) + 2 * (sizes[i]-r) / n + adjustment * length(rows) / n
+        scores[i] = log(mse) + log(n) * (sizes[i]-r) / n + adjustment * length(rows) / n
     end
     isfinite(minimum(scores)) || return nothing
     winner = argmin(scores)

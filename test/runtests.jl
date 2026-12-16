@@ -2385,3 +2385,9 @@ include("dimension_api.jl")
 include("rounding_correction_seeding.jl")
 
 include("brood_crossover.jl")
+
+include("weighted_projection_seeding.jl")
+
+include("raw_projection.jl")
+
+include("inherited_operators.jl")

@@ -27,17 +27,14 @@
         Quantity(1.0, SymbolicDimensions),
         Quantity(1.0, SymbolicDimensions; kg=1),
     ]
-    # Various input types:
     @test get_units(Float64, SD, [us"m", 1.5, SD()], sym_uparse) == [
         Quantity(1.0, SymbolicDimensions; m=1),
         Quantity(1.5, SymbolicDimensions),
         Quantity(1.0, SymbolicDimensions),
     ]
     @test get_units(Float64, SD, [""], sym_uparse) == [Quantity(1.0, SymbolicDimensions)]
-    # Bad unit types:
     @test_throws ErrorException get_units(Float64, D, (; X=[1, 2]), uparse)
 
-    # Dataset creation:
     dataset = Dataset(X, y; X_units=[u"m", u"1", u"kg"], y_units=u"1")
     @test dataset.X_units == [Quantity(1.0; length=1), Quantity(1.0), Quantity(1.0; mass=1)]
     @test dataset.X_sym_units == [
@@ -119,7 +116,6 @@ end
 
     hof = equation_search(dataset; niterations=1000, options)
 
-    # Solutions should be like cos([cons] * X[1]) + [cons]*X[1]
     dominating = calculate_pareto_frontier(hof)
     best_expr = first(filter(m::PopMember -> m.loss < 1e-7, dominating)).tree
 
@@ -128,7 +124,6 @@ end
     @test compute_complexity(best_expr, options) >=
         compute_complexity(custom_op(cos(1 * x1), 1 * x1), options)
 
-    # Check that every cos(...) which contains x1 also has complexity
     has_cos(tree) =
         any(get_tree(tree)) do t
             t.degree == 1 && options.operators.unaops[t.op] == cos
@@ -151,8 +146,6 @@ end
     using SymbolicRegression
     using DynamicQuantities
 
-    ## square cube plus sub mult greater cond relu logical_or logical_and safe_pow atanh_clip
-    # Want to ensure these operators perform correctly in the context of units
     @test square(1.0u"m") == 1.0u"m^2"
     @test cube(1.0u"m") == 1.0u"m^3"
     @test plus(1.0u"m", 1.0u"m") == 2.0u"m"
@@ -211,11 +204,8 @@ end
     X[2, :] .= X[1, :]
     y = X[1, :] .^ 2
 
-    # The search should find that y=X[2]^2 is the best,
-    # due to the dimensionality constraint:
     hof = EquationSearch(X, y; options, X_units=["kg", "m"], y_units="m^2")
 
-    # Solution should be x2 * x2
     dominating = calculate_pareto_frontier(hof)
     best = get_tree(first(filter(m::PopMember -> m.loss < 1e-7, dominating)).tree)
 
@@ -268,18 +258,16 @@ end
             best_idx = findfirst(report.losses .< 1e-7)::Int
             @test report.complexities[best_idx] <= 6
             @test any(get_tree(report.equations[best_idx])) do t
-                t.degree == 1 && t.op == 2  # cbrt
+                t.degree == 1 && t.op == 2
             end
             @test any(get_tree(report.equations[best_idx])) do t
-                t.degree == 1 && t.op == 1  # safe_sqrt
+                t.degree == 1 && t.op == 1
             end
 
-            # Prediction should have same units:
             ypred = MLJ.predict(mach; rows=1:3)
             @test dimension(ypred[begin]) == dimension(y[begin])
         end
 
-        # Multiple outputs, and with RealQuantity
         model = MultitargetSRRegressor(;
             binary_operators=[+, *],
             unary_operators=[sqrt, cbrt, abs],
@@ -297,17 +285,14 @@ end
         @test minimum(report.losses[1]) < 1e-7
         @test minimum(report.losses[2]) < 1e-7
 
-        # Repeat with second run:
-        MLJ.fit!(mach)  # (Will run with 0 iterations)
+        MLJ.fit!(mach)
         report = MLJ.report(mach)
         @test minimum(report.losses[1]) < 1e-7
         @test minimum(report.losses[2]) < 1e-7
 
-        # Prediction should have same units:
         ypred = MLJ.predict(mach; rows=1:3)
         @test dimension(ypred.a[begin]) == dimension(y.a[begin])
         @test typeof(dimension(ypred.a[begin])) == typeof(dimension(y.a[begin]))
-        # TODO: Should return same quantity as input
         @test typeof(ypred.a[begin]) <: Quantity
         @test typeof(y.a[begin]) <: RealQuantity
         @eval @test(typeof(ypred.b[begin]) == typeof(y.b[begin]), broken = true)
@@ -360,7 +345,6 @@ end
         y_sym_units=dataset.y_sym_units,
     ) == "x₅ * 3.2[?]"
 
-    # Should print numeric factor in unit if given:
     dataset2 = Dataset(X, y; X_units=[1.5, 1.9, 2.0, 3.0, 5.0u"m"], y_units="kg")
     @test string_tree(
         x5 * 3.2,
@@ -371,7 +355,6 @@ end
         y_sym_units=dataset2.y_sym_units,
     ) == "x₅[5.0 m] * 3.2[?]"
 
-    # With dimensionless_constants_only, it will not print the [?]:
     options = Options(;
         binary_operators=[+, -, *, /],
         unary_operators=[cos, sin],
@@ -418,7 +401,6 @@ end
             @warn "Failed on" tree
         end
     end
-    # But, all of these would be fine if we allow dimensionless constants:
     let
         options = Options(; binary_operators=[+, -, *, /], unary_operators=[cos, sin])
         for tree in dimensionally_invalid_equations
@@ -445,19 +427,13 @@ end
 
     x = WildcardQuantity{typeof(u"m")}(u"m/s", true, false)
 
-    # Valid input returns as expected
     @test ustrip(test_return_call(+, x, x)) == 2.0
 
-    # Regular errors are thrown
     thrower(_...) = error("")
     @test_throws ErrorException test_return_call(thrower, 1.0, 1.0)
 
-    # But method errors are safely caught
     @test test_return_call(+, 1.0, "1.0") === nothing
 
-    # Edge case
-    ## First, what happens if we just pass some data with quantities,
-    ## and some without?
     data = (a=randn(3), b=fill(us"m", 3), c=fill(u"m/s", 3))
     Xm_t = MMI.matrix(data; transpose=true)
     @test typeof(Xm_t) <: Matrix{<:Quantity}
@@ -466,7 +442,6 @@ end
     @test test_dims != dimension.([u"m", u"m", u"m"])
     @inferred unwrap_units_single(Xm_t, Dimensions)
 
-    ## Now, we force promotion to generic `Number` type:
     data = (a=Number[randn(3)...], b=fill(us"m", 3), c=fill(u"m/s", 3))
     Xm_t = MMI.matrix(data; transpose=true)
     @test typeof(Xm_t) === Matrix{Number}
@@ -474,8 +449,6 @@ end
     @test test_dims == dimension.([u"1", u"m", u"m/s"])
     @test_skip @inferred unwrap_units_single(Xm_t, Dimensions)
 
-    # Another edge case
-    ## Should be able to pull it out from array:
     @test get_dimensions_type(Number[1.0, us"1"], Dimensions) <: SymbolicDimensions
     @test get_dimensions_type(Number[1.0, 1.0], Dimensions) <: Dimensions
 end

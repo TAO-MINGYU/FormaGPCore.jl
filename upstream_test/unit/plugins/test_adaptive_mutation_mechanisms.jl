@@ -229,8 +229,6 @@ end
     plugin = only(options.plugins)
     state = init_plugin_state(plugin, options, nothing)
 
-    # Attribution follows `event.mutation_idx`, not instance identity: the
-    # dispatch arg is the first instance, but the index names slot 2.
     on_mutation_end!(
         state,
         plugin,
@@ -412,7 +410,6 @@ end
     step1 = build_mutation_step(wrappers1, base)
     @test @inferred(step1(())).member == (:a,)
 
-    # Plugin 1 is outermost, so its tag is appended first.
     wrappers2 = map(
         SymbolicRegression.wrap_mutation_step, (:a, :b), (_TagPluginA(), _TagPluginB())
     )
@@ -480,8 +477,6 @@ end
         end
         (n_mutate, n_selected, n_death)
     end
-    # Every rejected retry is its own traced event: retry_attempts per
-    # tournament round, population_size rounds.
     @test n_mutate_events == 3 * options.population_size
     @test n_selected_events == options.population_size
     @test n_death_events == 0

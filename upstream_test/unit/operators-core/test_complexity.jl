@@ -3,7 +3,6 @@
 
     x1, x2, x3 = Node("x1"), Node("x2"), Node("x3")
 
-    # First, test regular complexities:
     function make_options(; kw...)
         return Options(;
             binary_operators=(+, -, *, /, ^), unary_operators=(cos, sin), kw...
@@ -19,7 +18,6 @@
     options = make_options(; complexity_of_operators=[sin => 3, (+) => 2])
     @test compute_complexity(tree, options) == 12
 
-    # Real numbers:
     options = make_options(; complexity_of_operators=[sin => 3, (+) => 2, (^) => 3.2])
     @test compute_complexity(tree, options) == round(Int, 12 + (3.2 - 1))
 end
@@ -53,7 +51,6 @@ end
     )
     @test compute_complexity(tree, options) == 12 + 3 * 1 + 1 + 1
 
-    # Custom variables
     options = make_options(;
         complexity_of_variables=[1, 2, 3], complexity_of_operators=[(+) => 5, (*) => 2]
     )

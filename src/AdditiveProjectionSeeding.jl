@@ -26,7 +26,7 @@ function _short_column(P, term::AdditiveProjectionTerm, p; derivatives=false)
     return v, cols
 end
 
-function _refine_additive(X, y, terms, quota, deadline_ns)
+function _refine_additive(X, y, terms, quota, deadline_ns; mode=:sum)
     starts = _initial_parameters.(terms)
     p = reduce(vcat,starts)
     lengths = length.(starts)
@@ -38,12 +38,29 @@ function _refine_additive(X, y, terms, quota, deadline_ns)
         columns = [_short_column(X,t,view(theta,s); derivatives=true) for (t,s) in zip(terms,slices)]
         all(c -> all(v -> isfinite(v) && abs(v)<1e80,c[1]) && _valid_short_slope(c[2]),columns) ||
             return nothing
-        A = hcat(ones(length(y)),first.(columns)...)
+        values = first.(columns)
+        A = if mode === :product
+            hcat(ones(length(y)), values..., values[1] .* values[2])
+        elseif mode === :ratio
+            hcat(ones(length(y)), values[1], y .* values[2])
+        else
+            hcat(ones(length(y)), values...)
+        end
         qr_A = qr(A,ColumnNorm())
         weights = qr_A \ y
         r = A*weights-y
-        J = hcat((weights[i+1] .* partial for i in eachindex(terms) if !isempty(slices[i])
-                  for partial in columns[i][2])...)
+        J = Matrix{Float64}(undef, length(y), length(theta))
+        for (i, slice) in enumerate(slices)
+            for (j, partial) in zip(slice, columns[i][2])
+                if mode === :product
+                    @views @. J[:,j] = (weights[i+1] + weights[4] * values[3-i]) * partial
+                elseif mode === :ratio && i == 2
+                    @views @. J[:,j] = weights[3] * y * partial
+                else
+                    @views @. J[:,j] = weights[i+1] * partial
+                end
+            end
+        end
         J -= A*(qr_A \ J)
         return (; loss=sum(abs2,r)/length(y), weights, r, J)
     end

@@ -1,5 +1,3 @@
-# NOTE: MLJBase-dependent template-expression example is covered by integration/ext/mlj/* tests.
-# Keep unit/expressions free of MLJBase dependency.
 @testitem "Test ComposableExpression" begin
     using SymbolicRegression: ComposableExpression, Node
     using DynamicExpressions: OperatorEnum
@@ -63,22 +61,18 @@ end
     variable_names = (i -> "x$i").(1:3)
     ex = ComposableExpression(Node{Float64}(; feature=1); operators, variable_names)
 
-    # Test error for unsupported input type with specific message
     @test_throws "ComposableExpression does not support input of type String" ex(
         "invalid input"
     )
 
-    # Test ValidVector operations with numbers
     x = ValidVector([1.0, 2.0, 3.0], true)
     y = ValidVector([0.0, 2.0, 4.0], true)
 
-    # Test binary operations between ValidVector and Number
     @test (x + 2.0).x ≈ [3.0, 4.0, 5.0]
     @test (2.0 + x).x ≈ [3.0, 4.0, 5.0]
     @test (x * 2.0).x ≈ [2.0, 4.0, 6.0]
     @test (2.0 * x).x ≈ [2.0, 4.0, 6.0]
 
-    # Test comparison operators
     @test (x > y).x ≈ [1.0, 0.0, 0.0]
     @test (x < y).x ≈ [0.0, 0.0, 1.0]
     @test (x >= y).x ≈ [1.0, 1.0, 0.0]
@@ -90,27 +84,22 @@ end
     @test max(x, 2.0).x ≈ [2.0, 2.0, 3.0]
     @test min(x, 2.0).x ≈ [1.0, 2.0, 2.0]
 
-    # Test unary operations on ValidVector
     @test sin(x).x ≈ sin.([1.0, 2.0, 3.0])
     @test cos(x).x ≈ cos.([1.0, 2.0, 3.0])
     @test atan(x).x ≈ atan.([1.0, 2.0, 3.0])
     @test abs(x).x ≈ [1.0, 2.0, 3.0]
     @test (-x).x ≈ [-1.0, -2.0, -3.0]
 
-    # Test binary atan (atan2)
     @test atan(y, x).x ≈ atan.([0.0, 2.0, 4.0], [1.0, 2.0, 3.0])
 
-    # Test propagation of invalid flag
     invalid_x = ValidVector([1.0, 2.0, 3.0], false)
     @test !((invalid_x + 2.0).valid)
     @test !((2.0 + invalid_x).valid)
     @test !(sin(invalid_x).valid)
 
-    # Test that regular numbers are considered valid
     @test (x + 2).valid
     @test sin(x).valid
 
-    # Test mixed-precision ValidVector-Number operations (natural Julia promotion)
     xf32 = ValidVector(Float32[1.0, 2.0, 3.0], true)
     @test (xf32 * 2.0).x ≈ Float32[2.0, 4.0, 6.0]
     @test eltype((xf32 * 2.0).x) == Float64
@@ -149,16 +138,14 @@ end
     vv = ValidVector([1.0, 2.0], true)
     v = [3.0, 4.0]
 
-    # Helper function to get error message
     get_error_msg(err) =
         let io = IOBuffer()
             Base.showerror(io, err)
             String(take!(io))
         end
 
-    # Test vector arithmetic errors encourage ValidVector wrapping
     err_mix = @test_throws ValidVectorMixError vv + v
-    @test_throws ValidVectorMixError v * vv  # Test other direction too
+    @test_throws ValidVectorMixError v * vv
 
     mix_msg = get_error_msg(err_mix.value)
     @test contains(
@@ -166,7 +153,6 @@ end
         "ValidVector handles validity checks, auto-vectorization, and batching in template expressions",
     )
 
-    # Test array access errors mention .x and .valid
     err_access = @test_throws ValidVectorAccessError vv[1]
     @test_throws ValidVectorAccessError length(vv)
     @test_throws ValidVectorAccessError push!(vv, 5.0)
@@ -214,16 +200,14 @@ end
     result2 = apply_operator(*, a, b)
     @test result2 isa ValidVector{<:AbstractArray{Float64}}
 
-    # Test apply_operator when all inputs are valid
     valid_x = ValidVector([1.0, 2.0], true)
     valid_y = ValidVector([3.0, 4.0], true)
     valid_result = apply_operator(+, valid_x, valid_y)
     @test valid_result.valid == true
     @test valid_result.x ≈ [4.0, 6.0]
 
-    # cover _match_eltype
     arr = [1.0, 2.0]
-    @test _match_eltype(ValidVector{Vector{Float64}}, arr) === arr  # Same type
+    @test _match_eltype(ValidVector{Vector{Float64}}, arr) === arr
     arr_f32 = Float32[1.0, 2.0]
-    @test _match_eltype(ValidVector{Vector{Float64}}, arr_f32) isa Vector{Float64}  # Different type
+    @test _match_eltype(ValidVector{Vector{Float64}}, arr_f32) isa Vector{Float64}
 end
