@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "main": "index.js",
   "repository": "https://github.com/TAO-MINGYU/FormaGPCore.jl.git",
-  "author": "MilesCranmer <miles.cranmer@gmail.com>",
+  "author": "Miles Cranmer",
   "license": "Apache-2.0",
   "devDependencies": {
     "all-contributors-cli": "6.25.1"

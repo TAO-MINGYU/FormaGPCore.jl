@@ -1,5 +1,12 @@
 # FormaGPCore changelog
 
+## 0.3.1
+
+- Report the FormaGPCore package name, UUID, repository and model paths in
+  MLJ. Load the regressors directly from FormaGPCore in the examples.
+- Link the Julia guides to the versioned source examples and document
+  installation from General. Search behavior is unchanged.
+
 ## 0.3.0
 
 - Initialize ordinary squared-error searches from combinations of raw inputs

@@ -107,7 +107,7 @@ function test_option_configuration(
         any(is_anonymous_function, options.operators.unaops)
         throw(
             AssertionError(
-                "Anonymous functions can't be used as operators for SymbolicRegression.jl"
+                "Anonymous functions can't be used as operators for the symbolic search"
             ),
         )
     end
@@ -328,10 +328,11 @@ function import_module_on_workers(
         end)
     end
 
+    package_name = formagpcore_package_loaded ? "FormaGPCore" : "SymbolicRegression"
     verbosity > 0 && if isempty(relevant_extensions)
-        @info "Importing SymbolicRegression on workers."
+        @info "Importing $package_name on workers."
     else
-        @info "Importing SymbolicRegression on workers as well as extensions $(join(relevant_extensions, ',' * ' '))."
+        @info "Importing $package_name on workers as well as extensions $(join(relevant_extensions, ',' * ' '))."
     end
     @everywhere procs Core.eval(Core.Main, $expr)
     verbosity > 0 && @info "Finished!"

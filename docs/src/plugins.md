@@ -59,7 +59,7 @@ Define a struct that subtypes [`AbstractPlugin`](@ref), then override whichever
 hooks you need. The struct holds immutable configuration; mutable runtime state
 lives in a separate object returned by [`init_plugin_state`](@ref).
 
-See the [Writing a Custom Plugin](examples/plugin_tutorial.md) tutorial for a
+See the [Writing a Custom Plugin](https://github.com/TAO-MINGYU/FormaGPCore.jl/blob/0.3.1/examples/plugin_tutorial.jl) tutorial for a
 complete walkthrough that builds a plugin from scratch.
 
 ## Lifecycle hooks

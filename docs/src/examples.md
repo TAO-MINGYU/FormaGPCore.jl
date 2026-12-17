@@ -235,7 +235,7 @@ get_contents(expr)
 
 Template expressions allow you to define structured expressions where different parts can be constrained to use specific variables.
 In this example, we'll create expressions that constrain the functional form in highly specific ways.
-(_For more complex examples, see ["Searching with template expressions"](examples/template_expression.md)_ and ["Parameterized Template Expressions"](examples/template_parametric_expression.md)\_)
+(_For more complex examples, see ["Searching with template expressions"](https://github.com/TAO-MINGYU/FormaGPCore.jl/blob/0.3.1/examples/template_expression_complex.jl)_ and ["Parameterized Template Expressions"](https://github.com/TAO-MINGYU/FormaGPCore.jl/blob/0.3.1/upstream_test/integration/ext/mlj/parametric_search/test_parametric_template_search.jl)\_)
 
 First, let's set up our basic configuration:
 
@@ -333,9 +333,9 @@ The above code demonstrates how template expressions can be used to:
 - Constrains which variables can be used in each component
 - Create expressions that can output multiple values
 
-You can even output custom structs - see the more detailed [Template Expression example](examples/template_expression.md)!
+You can even output custom structs - see the more detailed [Template Expression example](https://github.com/TAO-MINGYU/FormaGPCore.jl/blob/0.3.1/examples/template_expression_complex.jl)!
 
-Be sure to also check out the [Parametric Template Expressions example](examples/template_parametric_expression.md).
+Be sure to also check out the [Parametric Template Expressions example](https://github.com/TAO-MINGYU/FormaGPCore.jl/blob/0.3.1/upstream_test/integration/ext/mlj/parametric_search/test_parametric_template_search.jl).
 
 ## 9. Logging with TensorBoard
 

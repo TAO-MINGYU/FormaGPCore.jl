@@ -4,6 +4,7 @@ using DynamicExpressions: get_child, get_metadata
 using DynamicQuantities: dimension
 using Random: MersenneTwister
 
+include("mlj_metadata.jl")
 include("log_cosh.jl")
 include("pseudo_huber_stability.jl")
 include("population_simplification.jl")
